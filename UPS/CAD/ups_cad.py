@@ -310,9 +310,11 @@ def wire(points, r=2.6):
 
 # ---------------------------------------------------------------- panels (our new parts)
 EAR10 = 118.25          # 10" rack hole half-spacing (236.5 mm)
-FANS10_X = (18.0, 76.0)  # 10" UPS: fan over the battery bay, fan over the electronics
-LEDS10_X = (-36.0, -28.0, -20.0)
-BTN10_X = -28.0
+FANS10_X = (-47.5, 47.5)  # 10": his fan positions (symmetric), shared by the PDU and the UPS unit
+LEDS10_X = (-97.0, -89.0, -81.0)
+BTN10_X = -89.0           # his button position
+USBC10_X = 89.0           # USB-C service port, mirror of the button
+CTRL10_X, CTRL10_Y = 67.0, 33.0   # UPS rear: GX12-4 control link to the smart PDU board
 FANS19L_X = (-90.0, -38.0)  # 19" Single UPS half
 JACKS19S_X = (-105.0, -93.0, -81.0)   # 19" Single: DC jacks on our left rear panel
 JACK_Y = (11.0, 30.0)
@@ -321,9 +323,8 @@ HOLES_1U = (6.35 - 1, 38.1 - 1)   # EIA 1U hole heights, minus 1 mm because Y=0 
 
 
 def front10():
-    """10" UPS front panel – his 10" front outline (254 x 44 x 3, Z 115.2..118.2) with UPS features.
-
-    Two 40 mm fan grilles (his ring style); the button sits under the three status LEDs."""
+    """10" UPS front (one-piece sheet metal), on the same grid as his 10" PDU front so the stack lines up:
+    [ear] LEDs/button (his button spot) . fan . OLED . fan . label/USB-C [ear]."""
     z0, z1 = 115.2, 118.2
     p = rounded_rect_z(0, 21, 254, 44, 3, z0, z1)
     for sx in (-1, 1):
@@ -331,13 +332,14 @@ def front10():
             p -= slot_z(sx * EAR10, hy, 8, 5, z0 - 1, z1 + 1)
     for fx in FANS10_X:
         p -= fan_grille(fx, 21, z0 - 1, z1 + 1)
-    p -= rounded_rect_z(-60, 23, 33, 17, 1.5, z0 - 1, z1 + 1)    # 1.3" OLED window
+    p -= rounded_rect_z(0, 23, 33, 17, 1.5, z0 - 1, z1 + 1)      # 1.3" OLED window, centred
     for x in LEDS10_X:
-        p -= cyl_z(x, LED_Y, 1.7, z0 - 1, z1 + 1)                # status LEDs (OL / OB / FAULT)
-    p -= cyl_z(BTN10_X, BTN_Y, 8, z0 - 1, z1 + 1)                 # button under the LEDs
+        p -= cyl_z(x, LED_Y, 1.7, z0 - 1, z1 + 1)                # status LEDs above the button
+    p -= cyl_z(BTN10_X, BTN_Y, 8, z0 - 1, z1 + 1)
+    p -= rounded_rect_z(USBC10_X, BTN_Y, 9.4, 3.6, 1.6, z0 - 1, z1 + 1)   # USB-C service
     p += box(-105, 0.5, z0 - 6, 105, 2.5, z0) + box(-105, 38.5, z0 - 6, 105, 40.5, z0)
-    lab = text_z("BATTERY", 4.2, -96, 25, z1, 0.6)
-    t = text_z("BACKUP", 4.2, -96, 17, z1, 0.6)
+    lab = text_z("BATTERY", 3.2, USBC10_X, 33, z1, 0.6)
+    t = text_z("BACKUP", 3.2, USBC10_X, 27, z1, 0.6)
     lab = t if lab is None else (lab + t if t is not None else lab)
     return p, lab
 
@@ -351,12 +353,13 @@ def rear10(conn_x, y_pcb_top):
         p -= rounded_rect_z(x, y_pcb_top + 4.1, 16.4, 9.0, 1.5, z0 - 1, z1 + 1)
     p -= rounded_rect_z(xc, y_pcb_top + 6.25, 16.6, 13.6, 0.8, z0 - 1, z1 + 1)
     vents = hex_field(-100, 36, 6, 36, 4.2, 2.0, z0 - 1, z1 + 1)          # battery bay
-    vents += hex_field(48, 103, 27, 39, 3.6, 1.8, z0 - 1, z1 + 1)       # exhaust above connectors
+    vents += hex_field(82, 103, 27, 39, 3.2, 1.6, z0 - 1, z1 + 1)       # exhaust above connectors
+    vents += cyl_z(CTRL10_X, CTRL10_Y, 6.1, z0 - 1, z1 + 1)               # GX12-4 CTRL (RS-485 to the PDU)
     p -= vents
     p += box(-105.8, -1, z1, -102.8, 42, z1 + 8) + box(102.8, -1, z1, 105.8, 42, z1 + 8)
     labs = None
-    for s, x in (("24V IN", xa), ("24V OUT", xb), ("LAN", xc)):
-        t = text_rear(s, 2.8, x, 23.2, z0, 0.5)
+    for s, x, y in (("24V IN", xa, 23.2), ("24V OUT", xb, 23.2), ("LAN", xc, 23.2), ("CTRL", CTRL10_X - 14, 33.0)):
+        t = text_rear(s, 2.8, x, y, z0, 0.5)
         if t is not None:
             labs = t if labs is None else labs + t
     return p, labs
@@ -598,9 +601,12 @@ def build_ups10():
     parts["fan_frame"], parts["fan_hub"] = fans[0][0] + fans[1][0], fans[0][1] + fans[1][1]
     parts["panel"], parts["label"] = front10()
     parts["panel@rear"], parts["label@rear"] = rear10(conn[:3], conn[3])
-    for k, v in oled_and_leds(-60, 23, 115.2, LEDS10_X, LED_Y):
+    for k, v in oled_and_leds(0, 23, 115.2, LEDS10_X, LED_Y):
         parts[k] = v
     parts["button"] = latch_button(BTN10_X, BTN_Y, 118.2)
+    parts["comp_black@usbc"] = box(USBC10_X - 4.5, BTN_Y - 1.6, 101, USBC10_X + 4.5, BTN_Y + 1.6, 115.2)
+    parts["comp_metal@usbc"] = box(USBC10_X - 6.5, BTN_Y - 4.5, 99, USBC10_X + 6.5, BTN_Y + 4.5, 113.2)
+    parts["gx12@ctrl"] = Pos(CTRL10_X, CTRL10_Y, -112.2) * Cylinder(6, 15, align=(Align.CENTER, Align.CENTER, Align.MIN))
     return parts, ext, conn
 
 

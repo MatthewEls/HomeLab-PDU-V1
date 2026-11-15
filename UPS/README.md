@@ -95,6 +95,45 @@ Top view, front at the bottom of the page:
 
 ---
 
+## 0B. 10" version (Matthew's build): his PDU + UPS unit, 2U
+
+![10in stack, front](renders/10in_Stack-Front-Straight.png)
+
+- **Two 1U units:** his 10" PDU on top and our 10" UPS unit underneath. They're linked at the rear
+  by two XT60 jumpers (PDU **PSU OUT** → UPS **24V IN**, UPS **24V OUT** → PDU **24V IN**) and a GX12-4
+  **CTRL** cable (RS-485).
+- **Both fronts are one-piece sheet metal on his grid:**
+  - Fans at ±47.5mm (his positions, already symmetric).
+  - Button at his -89mm with its 3 LEDs above it.
+  - USB-C service port mirrored at +89mm.
+  - Centre: "HOMELAB PDU" on the PDU, the OLED on the UPS.
+- **PDU rear (sheet metal):**
+  - His USB-C window is kept.
+  - XT60 PSU OUT, GX12 CTRL and XT60 24V IN along the bottom.
+  - Intake vents above them, behind the PSU's terminal end.
+- **Smart PDU board v2** (`renders/SmartPDU-Board.png`): a drop-in replacement for his PCB.
+  - **Same as his:** the exact outline (90 × 130mm, from his Edge_Cuts) and his connector positions
+    (from his PCBWay position file): J1 power in, J2 button, J17/J18 fans, J20 sense, and the five
+    output channels at a 17mm pitch.
+  - **Removed:** Q1 and its gate network.
+  - **Added:**
+    - one **eFuse per USB-C channel** where F2–F6 were (on/off, current limit, current monitor);
+    - an **ESP32-C3-MINI-1** with a 3V3 buck;
+    - an **RS-485** transceiver with a JST-PH 4 **CTRL** header;
+    - PWM FETs for his two fan headers;
+    - a front header for the LEDs and USB.
+  - **With the UPS:** the UPS's ESP32-S3 commands the board over RS-485.
+  - **Without a UPS:** the ESP32-C3 runs it standalone over Wi-Fi (web UI, MQTT / Home Assistant).
+    That covers his issue #31.
+- **Limits compared with the main version:**
+  - one PSU (300W, shared with charging, so the firmware throttles charging);
+  - no DC barrel or USB-A outputs.
+
+![10in stack, rear](renders/10in_Stack-Rear.png)
+![Smart PDU board](renders/SmartPDU-Board.png)
+
+---
+
 ## 1. Requirements
 
 | # | Requirement | Target |
@@ -314,7 +353,7 @@ suits shallow 10" cabinets, so we keep those.
 | 19" Single tray | 483.2 (incl. ears) × 43 × 270; inside ≈ 438 wide (lid 438.8) |
 | 19" Single layout | PDU (PSU + board) in the right half; the left half (≈ 215 × 253) is empty "cable storage" |
 | HRP-300 PSU | 214.5 × 41 × 137 |
-| PDU board (edge cuts) | 141.8 × 168.3 |
+| PDU board (edge cuts) | 90 × 130 (r2 corners, a half-round notch in each long side) |
 
 ### 5.0 Two build tracks
 
@@ -467,7 +506,7 @@ Every 19" front in Matthew's build is **one piece** (sheet metal, no print-bed s
 
 | Unit | Fans | Position | Part (proposed) |
 |---|---|---|---|
-| 10" UPS unit | **2** × 40 × 20mm | front: one over the battery bay, one over the electronics column | Noctua NF-A4x20 PWM (same family as his) |
+| 10" UPS unit | **2** × 40 × 20mm | his 10" grid, X = ±47.5mm (lines up with the PDU above) | Noctua NF-A4x20 PWM (same family as his) |
 | 19" Single + UPS half | **4** | symmetric at X = ±70 / ±159mm (his right-half positions mirrored) | NF-A4x20 PWM |
 | 19" main version, top (PDU-UPS) | **2 chassis fans + 2 PSU fans** | chassis fans at ±70mm; the PSUs' own fans sit behind the ±159mm grilles (his orientation, terminals rear) | NF-A4x20 PWM + HRP-300 built-in |
 | 19" 2U battery shelf | **4** × 40 × 10mm | symmetric at X = ±70 / ±159mm, lined up with the unit above | NF-A4x10 PWM (only 10mm depth is free in front of the pack) |
@@ -546,7 +585,7 @@ MQTT with Home Assistant discovery, NUT) and Wi-Fi as a fallback.
 
 Switching each USB-C port needs a switch per port. His board has one P-FET (Q1) for all five, so the
 plan is a **drop-in replacement board**:
-- Same outline (141.8 × 168.3mm from his edge cuts), mounting holes and J1/J2/J3–J12 positions, so
+- Same outline (90 × 130mm from his edge cuts), mounting holes and J1/J2/J3–J12 positions, so
   it fits every variant and his PD modules and harnesses.
 - Five TPS1663 eFuses with current monitoring.
 - A 4-pin link (RS-485 + 24V/GND) to the UPS controller.
