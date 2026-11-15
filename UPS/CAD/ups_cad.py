@@ -122,18 +122,30 @@ def lfp_cell_x(x0, cy, cz):
 
 
 def fan40(cx, cy, z_back, z_front):
-    """40x40 fan, axis along Z (frame + hub + blades), Noctua-ish."""
+    """40 mm fan modelled on the Noctua NF-A4x20 / NF-A4x10 (axis along Z):
+    rounded frame with a flared inlet and 4 x M3 corner holes at 32 mm pitch, 9 swept blades,
+    a capped hub and 4 motor struts on the back. Returns (frame, rotor)."""
+    t = z_front - z_back
     frame = box(cx - 20, cy - 20, z_back, cx + 20, cy + 20, z_front)
-    frame = fillet(frame.edges().filter_by(Axis.Z), 2.5)
-    frame -= cyl_z(cx, cy, 18.8, z_back - 1, z_front + 1)
+    frame = fillet(frame.edges().filter_by(Axis.Z), 3.0)
+    frame -= cyl_z(cx, cy, 18.9, z_back - 1, z_front + 1)
+    frame -= cyl_z(cx, cy, 19.6, z_front - 1.2, z_front + 1)                   # inlet flare
     for sx in (-1, 1):
         for sy in (-1, 1):
             frame -= cyl_z(cx + sx * 16, cy + sy * 16, 1.7, z_back - 1, z_front + 1)
-    hub = cyl_z(cx, cy, 7.5, z_back + 1, z_front - 1)
+            frame -= box(cx + sx * 16 - 3.2, cy + sy * 16 - 3.2, z_back + 2.2, cx + sx * 16 + 3.2, cy + sy * 16 + 3.2,
+                         z_front - 2.2) - cyl_z(cx + sx * 16, cy + sy * 16, 3.0, z_back, z_front)   # pocketed corners
+    for a in (45, 135, 225, 315):                                                # motor struts (rear)
+        frame += Pos(cx, cy, z_back + 1.0) * Rot(0, 0, a) * Pos(12, 0, 0) * Box(15, 1.6, 2.0)
+    frame += cyl_z(cx, cy, 8.6, z_back, z_back + 2.0)                            # motor mount
+    rotor = cyl_z(cx, cy, 7.8, z_back + 2.2, z_front - 0.6)                      # hub
+    rotor = fillet(rotor.edges().group_by(Axis.Z)[-1], 1.5)
     zm = (z_back + z_front) / 2
-    for i in range(7):
-        hub += Pos(cx, cy, zm) * Rot(0, 0, i * 360 / 7) * Pos(12.5, 0, 0) * Rot(28, 0, 0) * Box(11, 1.2, 12)
-    return frame, hub
+    bl = min(t - 3.0, 14.0)
+    for i in range(9):                                                           # 9 swept blades
+        a = i * 40.0
+        rotor += Pos(cx, cy, zm) * Rot(0, 0, a) * Pos(13.2, 0, 0) * Rot(0, 0, 12) * Rot(34, 0, 0) * Box(10.6, 1.0, bl)
+    return frame, rotor
 
 
 def pcb_block(x0, z0, x1, z1, y_top_of_floor=0.0, standoff=5.0):

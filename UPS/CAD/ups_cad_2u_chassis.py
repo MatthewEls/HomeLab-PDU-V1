@@ -24,6 +24,7 @@ from build123d import Align, Axis, Cylinder, Location, Pos, Rot, export_step, fi
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ups_cad as U  # noqa: E402
 import ups_cad_2u as U2  # noqa: E402
+import detail_parts as D  # noqa: E402
 from ups_cad import box, cyl_z, fan40, fan_grille, hex_field, rounded_rect_z, slot_z, text_rear, text_z, wire  # noqa: E402
 
 # ---------------------------------------------------------------- chassis dimensions
@@ -187,11 +188,9 @@ def build(lid=True):
     if lid:
         p["lid"] = lid_
     # ---------------- top compartment
-    bodies, fans_p, terms = None, None, None
-    for x0, fx in ((PSU_A_X, -FAN_COLS[0]), (PSU_B_X, FAN_COLS[0])):
-        b, f, t = hrp450(x0, PSU_Z_FRONT, Y2, fx)
-        bodies, fans_p, terms = U2.merge(bodies, b), U2.merge(fans_p, f), U2.merge(terms, t)
-    p["psu"], p["fan_hub@psu"], p["comp_black@psuterm"] = bodies, fans_p, terms
+    for tag, x0, fx in (("A", PSU_A_X, -FAN_COLS[0]), ("B", PSU_B_X, FAN_COLS[0])):
+        for k, v in D.hrp450(x0, PSU_Z_FRONT, Y2, fx).items():           # detailed HRP-450 (datasheet)
+            p[f"{k}@psu{tag}"] = v
     top_fans = [fan40(sx * 90.0, TOP_Y, Z_FRONT - 22, Z_FRONT - 2) for sx in (-1, 1)]
     p["fan_frame@top"] = top_fans[0][0] + top_fans[1][0]
     p["fan_hub@top"] = top_fans[0][1] + top_fans[1][1]
@@ -206,8 +205,9 @@ def build(lid=True):
                                     for i in range(2)])
     # output board along the rear: 5 USB-C (140/65/65/65/30), 5 USB-A; barrels + RJ45 on the panel
     p["pcb@out"] = box(-105, Y2 + 5, -147, 105, Y2 + 6.6, -98)
-    p["pd_module"] = U2.merge(*[box(USBC_X0 + i * USBC_PITCH - 8, Y2 + 6.6, -147, USBC_X0 + i * USBC_PITCH + 8, Y2 + 18, -124)
-                                for i in range(5)])
+    for i in range(5):                                                   # USB-C modules, standing at the rear
+        for k, v in D.xpm52c_module(USBC_X0 + i * USBC_PITCH, TOP_Y, -147.0).items():
+            p[f"{k}@pd{i}"] = v
     p["comp_metal@usba"] = U2.merge(*[box(x - 6.6, TOP_Y + 4.7, -147, x + 6.6, TOP_Y + 11.3, -131) for x in USBA_COLS],
                                     *[box(x + 0.9, TOP_Y - 11.3, -147, x + 14.1, TOP_Y - 4.7, -131) for x in USBA_COLS[:2]])
     jb, jn = U.barrel_jacks(BARREL_X, (TOP_Y - 9.5, TOP_Y + 9.5), Z_REAR, Z_REAR - 3)

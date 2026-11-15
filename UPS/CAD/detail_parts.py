@@ -1,0 +1,221 @@
+"""
+Detailed models of the off-the-shelf / as-is parts (instead of placeholder blocks).
+
+  his_pdu_board()   ShrikeLab's PDU board: his Edge_Cuts outline (90 x 130) with every component at
+                    the position/rotation from his PCBWay position file, bodies sized from each
+                    KiCad footprint; MP1584 buck module on headers; optional "smart" v2 changes.
+  xpm52c_module()   the 65 W USB-C PD module his design uses (approx. 43.8 x 20 mm, mounted vertically
+                    at the board edge, heatsink on the chip, per his assembly photos).
+  hrp450()          Mean Well HRP-450 from the datasheet drawing (218 x 105 x 41, terminals at both
+                    ends, fan + AC terminal on the AC end). Request Mean Well's STEP to replace it.
+  (fans: ups_cad.fan40 is the detailed Noctua NF-A4x20-style fan.)
+
+All parts return dicts of {style-key: shape}; style keys map to colours in ups_cad.COL.
+"""
+import csv
+import math
+import sys
+from pathlib import Path
+
+from build123d import Align, Axis, Cylinder, Location, Pos, Rot, fillet
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ups_cad as U  # noqa: E402
+from ups_cad import box, cyl_z, text_z  # noqa: E402
+
+POS = U.REPO / "PCB" / "PCBWay" / "HomeLab-PSU-V1_positions.csv"
+U.COL.update({
+    "pcb_his": dict(color="#1d7a46", rough=0.5),
+    "pcb_black": dict(color="#15181b", rough=0.45),
+    "mlcc": dict(color="#b98c5a", rough=0.6),
+    "molex": dict(color="#f1efe8", rough=0.55),
+    "pin": dict(color="#d4af37", metal=0.9, rough=0.3),
+    "alu_cap": dict(color="#c9ced3", metal=0.85, rough=0.3),
+    "heatsink": dict(color="#151515", metal=0.4, rough=0.45),
+    "usbc": dict(color="#d6dadd", metal=0.95, rough=0.2),
+    "psu_case": dict(color="#c5c9cc", metal=0.85, rough=0.32),
+    "terminal": dict(color="#1a1a1a", rough=0.5),
+    "screw": dict(color="#b0b5ba", metal=0.95, rough=0.25),
+    "label_white": dict(color="#f4f4f4", rough=0.7, noedges=True),
+})
+
+
+def _merge(*shapes):
+    acc = None
+    for s in shapes:
+        if s is not None:
+            acc = s if acc is None else acc + s
+    return acc
+
+
+def _body(x, y, w, d, h, rot=0.0, z0=1.6):
+    """Component body centred at (x, y) on the board top (z0), footprint-rotated."""
+    b = Pos(x, y, z0) * Rot(0, 0, rot) * box(-w / 2, -d / 2, 0, w / 2, d / 2, h)
+    return b
+
+
+def _cap_10x10(x, y):
+    can = Pos(x, y, 1.6 + 1.4) * Cylinder(5.0, 9.0, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    can = fillet(can.edges().group_by(Axis.Z)[-1], 0.6)
+    base = _body(x, y, 10.3, 10.3, 1.4)
+    return can, base
+
+
+# ---------------------------------------------------------------- his PDU board
+def his_pdu_board(smart=False):
+    """Board coordinates: x 51.8..141.8, y -168.3..-38.3 (his KiCad frame), board top at z = 1.6.
+    The PD-module edge is y = -168.3."""
+    pos = {r["designator"]: (float(r["pos_x"]), float(r["pos_y"]), float(r["rotation"]), r["footprint"])
+           for r in csv.DictReader(open(POS, encoding="utf-8-sig"))}
+    out = {k: [] for k in ("pcb", "alu_cap", "comp_black", "mlcc", "molex", "pin", "comp_red", "screw", "label_white",
+                           "pcb_bk")}
+    # outline: his Edge_Cuts
+    b = box(51.8, -168.3, 0, 141.8, -38.3, 1.6)
+    b = fillet(b.edges().filter_by(Axis.Z), 2.0)
+    for x in (51.8, 141.8):
+        b -= Pos(x, -156.95, -1) * Cylinder(1.6, 4, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    for (hx, hy) in ((56, -42.5), (137.6, -42.5), (56, -150), (137.6, -150)):   # mounting holes (approx.)
+        b -= Pos(hx, hy, -1) * Cylinder(1.7, 4, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    out["pcb"].append(b)
+    for ref, (x, y, rot, fp) in pos.items():
+        if smart and ref in ("Q1", "R2", "R3", "R4", "D7", "C4") + ("F2", "F3", "F4", "F5", "F6"):
+            continue                                          # removed / replaced in v2
+        if fp.startswith("CP_Elec_10x10"):
+            can, base = _cap_10x10(x, y)
+            out["alu_cap"].append(can)
+            out["comp_black"].append(base)
+        elif fp.startswith("C_1206"):
+            out["mlcc"].append(_body(x, y, 3.2, 1.6, 1.2, rot))
+        elif fp.startswith("C_0603"):
+            out["mlcc"].append(_body(x, y, 1.6, 0.8, 0.8, rot))
+        elif fp.startswith("R_1206"):
+            out["comp_black"].append(_body(x, y, 3.2, 1.6, 0.6, rot))
+        elif fp.startswith("R_0603"):
+            out["comp_black"].append(_body(x, y, 1.6, 0.8, 0.5, rot))
+        elif fp.startswith("D_SMB-SMC"):
+            out["comp_black"].append(_body(x, y, 6.9, 5.9, 2.3, rot))
+        elif fp.startswith("D_SMB"):
+            out["comp_black"].append(_body(x, y, 4.6, 3.6, 2.3, rot))
+        elif fp.startswith("D_SOD-123"):
+            out["comp_black"].append(_body(x, y, 2.7, 1.6, 1.1, rot))
+        elif fp.startswith("2410"):
+            out["comp_red"].append(_body(x, y, 6.1, 2.7, 2.6, rot))
+        elif fp.startswith("Fuse_1206"):
+            out["label_white"].append(_body(x, y, 3.2, 1.6, 1.0, rot))
+        elif fp.startswith("TO-263"):
+            out["comp_black"].append(_body(x, y + 1.5, 10.2, 9.0, 4.5, rot))
+            out["screw"].append(_body(x, y - 4.2, 10.2, 2.6, 1.3, rot))
+        elif fp.startswith("Molex_Mini-Fit_Jr"):
+            hsg = _body(x + 4.2, y + 3.0, 13.6, 12.5, 10.0, rot)
+            for i in range(3):
+                for j in range(2):
+                    hsg -= Pos(x + i * 4.2, y + 4 + j * 4.2, 11.6 - 6) * box(-1.6, -1.6, 0, 1.6, 1.6, 7)
+            out["molex"].append(hsg)
+        elif fp.startswith("PinHeader_1x03"):
+            out["comp_black"].append(_body(x, y + 2.54, 2.54, 7.62, 2.5, 0))
+            for i in range(3):
+                out["pin"].append(_body(x, y + i * 2.54, 0.64, 0.64, 8.5, 0))
+        elif fp.startswith("PinSocket_1x02"):
+            out["comp_black"].append(_body(x, y + 1.27, 2.54, 5.08, 8.5, 0))
+        elif fp.startswith("JST_PH_B2B"):
+            out["molex"].append(_body(x + 1.0, y, 6.0, 4.5, 6.0, rot))
+    # MP1584 buck module on 4 headers (middle of the board, per his photos)
+    bx, by = 97.0, -72.0
+    out["pcb"].append(box(bx - 11, by - 8.5, 1.6 + 5, bx + 11, by + 8.5, 1.6 + 6.6))
+    out["comp_black"] += [box(bx - 4, by - 2.5, 8.2, bx + 2, by + 2.5, 9.7), box(bx + 3, by - 3.5, 8.2, bx + 10, by + 3.5, 11.2)]
+    out["pin"] += [box(bx + sx * 9.5 - 0.4, by + sy * 6 - 0.4, 1.6, bx + sx * 9.5 + 0.4, by + sy * 6 + 0.4, 9) for sx in (-1, 1) for sy in (-1, 1)]
+    if smart:   # v2: eFuses where F2..F6 were, ESP32-C3-MINI-1, RS-485, CTRL header
+        for k in ("F2", "F3", "F4", "F5", "F6"):
+            x, y = pos[k][0], pos[k][1]
+            out["comp_black"].append(box(x - 2, y - 1, 1.6, x + 2, y + 3, 2.5))
+        out["screw"].append(box(104 - 6.6, -90.3, 1.6, 104 + 6.6, -73.7, 4.0))           # ESP32-C3-MINI-1 can
+        out["comp_black"] += [box(115.5, -68, 1.6, 120.5, -64, 3.2), box(64, -108.2, 1.6, 67, -105.2, 2.5)]
+        out["molex"].append(box(113, -50.2, 1.6, 123, -45.8, 7.6))
+        out["label_white"].append(text_z("SMART PDU v2", 2.6, 96.8, -150, 1.6, 0.05))
+    else:
+        out["label_white"].append(text_z("HomeLab PDU V1", 2.6, 96.8, -150, 1.6, 0.05))
+    return {("pcb_his" if k == "pcb" else k): _merge(*v) for k, v in out.items() if v}
+
+
+def board_to_world(parts, x_left, y_floor, z_pd_edge):
+    """Place the board flat, PD-module edge facing the rear (-Z): world X = x_left + (141.8 - x),
+    Z = z_pd_edge + (y + 168.3), board bottom at y_floor. (Proper rotation, not a mirror.)"""
+    out = {}
+    for k, v in parts.items():
+        s = v.rotate(Axis.X, -90).rotate(Axis.Y, 180)       # (x, y, z) -> (-x, z, y)
+        out[k] = s.moved(Location((x_left + 141.8, y_floor, z_pd_edge + 168.3)))
+    return out
+
+
+# ---------------------------------------------------------------- PD module (XPM52C, 65 W)
+def xpm52c_module(x_center, y_center, z_face, facing=-1):
+    """Module standing vertically: PCB in the YZ plane (1.6 thick in X), 20 tall (Y), 43.8 long (Z),
+    USB-C at the end facing `facing` (-1 = rear). Components on +X."""
+    L, H = 43.8, 20.0
+    z0, z1 = (z_face, z_face + L) if facing < 0 else (z_face - L, z_face)
+
+    def zz(a, b):        # distance from the USB-C end -> world Z range
+        return (z0 + a, z0 + b) if facing < 0 else (z1 - b, z1 - a)
+    x0, yb = x_center - 0.8, y_center - H / 2
+    p = {}
+    p["pcb_black"] = box(x0, yb, z0, x0 + 1.6, yb + H, z1)
+    za = zz(-1.0, 6.4)
+    p["usbc"] = fillet(box(x0 + 1.6, y_center - 4.47, za[0], x0 + 4.8, y_center + 4.47, za[1]).edges().filter_by(Axis.Z), 1.2)
+    zh = zz(9.0, 19.0)
+    hs = box(x0 + 1.6, yb + 5, zh[0], x0 + 3.0, yb + 15, zh[1])
+    for i in range(4):
+        hs += box(x0 + 3.0, yb + 5 + i * 3.0, zh[0], x0 + 10.5, yb + 6.2 + i * 3.0, zh[1])
+    p["heatsink"] = hs
+    zi = zz(21.0, 33.0)
+    p["comp_inductor"] = box(x0 + 1.6, yb + 4, zi[0], x0 + 8.6, yb + 16, zi[1])
+    caps = None
+    for yc in (yb + 5.0, yb + 15.0):
+        zc = sum(zz(35.0, 41.3)) / 2
+        c = Pos(x0 + 1.6, yc, zc) * Rot(0, 90, 0) * Cylinder(3.15, 7.7, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        caps = c if caps is None else caps + c
+    p["alu_cap"] = caps
+    return p
+
+
+# ---------------------------------------------------------------- Mean Well HRP-450
+def hrp450(x0, z_front, y0, fan_cx):
+    """HRP-450 from the datasheet: 105 W x 41 H x 218 L body; AC end (+12) at z_front with the fan;
+    DC end (+18) at the rear. Returns (case, fan, terminals) like the old block, plus screws/label."""
+    W, H, L = 105.0, 41.0, 218.0
+    zb = z_front - L
+    case = box(x0, y0, zb, x0 + W, y0 + H, z_front)
+    case = fillet(case.edges().filter_by(Axis.Z), 1.0)
+    for i in range(13):                                    # perforated top cover (round holes)
+        for j in range(8):
+            case -= Pos(x0 + 14 + j * 11, y0 + H - 1.2, zb + 40 + i * 11) * Cylinder(2.0, 3, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    for sx in (0, 1):                                      # side louvres
+        xs = x0 if sx == 0 else x0 + W - 0.8
+        for i in range(10):
+            case -= box(xs - 0.2, y0 + 10, zb + 50 + i * 12, xs + 1.0, y0 + 30, zb + 53 + i * 12)
+    # fan guard on the AC end face
+    yc = y0 + 21
+    guard = None
+    for r1, r2 in ((5, 7), (10, 12), (15, 17)):
+        ring = cyl_z(fan_cx, yc, r2, z_front, z_front + 0.8) - cyl_z(fan_cx, yc, r1, z_front - 1, z_front + 2)
+        guard = ring if guard is None else guard + ring
+    for a in (0, 90):
+        guard += Pos(fan_cx, yc, z_front + 0.4) * Rot(0, 0, a) * box(-17, -0.8, -0.4, 17, 0.8, 0.4)
+    case -= cyl_z(fan_cx, yc, 17, z_front - 3, z_front + 1)
+    blades = cyl_z(fan_cx, yc, 5.5, z_front - 8, z_front - 1)
+    for i in range(7):
+        blades += Pos(fan_cx, yc, z_front - 4.5) * Rot(0, 0, i * 360 / 7) * Pos(11, 0, 0) * Rot(30, 0, 0) * box(-5.5, -0.5, -3, 5.5, 0.5, 3)
+    # terminals: AC 3-way (front, lower), DC 6-way (rear, full height) with barriers and screws
+    term = screws = None
+    xa = x0 + 10
+    ac = box(xa, y0 + 2, z_front, xa + 30, y0 + 17, z_front + 12)
+    for i in range(3):
+        ac -= box(xa + 2 + i * 9.6, y0 + 9, z_front + 2, xa + 9 + i * 9.6, y0 + 18, z_front + 13)
+        screws = _merge(screws, Pos(xa + 5.5 + i * 9.6, y0 + 9.5, z_front + 6) * Rot(-90, 0, 0) * Cylinder(2.6, 2, align=(Align.CENTER, Align.CENTER, Align.MIN)))
+    xd = x0 + 20
+    dc = box(xd, y0 + 4, zb - 18, xd + 66, y0 + 34, zb)
+    for i in range(6):
+        dc -= box(xd + 1.5 + i * 11, y0 + 4 + 13, zb - 19, xd + 9.5 + i * 11, y0 + 35, zb - 5)
+        screws = _merge(screws, Pos(xd + 5.5 + i * 11, y0 + 17.5, zb - 12) * Rot(-90, 0, 0) * Cylinder(2.8, 2, align=(Align.CENTER, Align.CENTER, Align.MIN)))
+    term = ac + dc
+    label = box(x0 + 20, y0 + H - 0.05, zb + 20, x0 + 85, y0 + H + 0.25, zb + 34)
+    return {"psu_case": case, "fan_hub": blades, "heatsink": guard, "terminal": term, "screw": screws, "label_white": label}

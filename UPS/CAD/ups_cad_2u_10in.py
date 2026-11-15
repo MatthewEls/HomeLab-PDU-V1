@@ -23,7 +23,8 @@ from build123d import Align, Cylinder, Location, Pos, export_step
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ups_cad as U  # noqa: E402
 import ups_cad_2u as U2  # noqa: E402
-import ups_cad_2u_chassis as C  # noqa: E402  (colours, HRP-450 envelope)
+import ups_cad_2u_chassis as C  # noqa: E402  (colours)
+import detail_parts as D  # noqa: E402
 from ups_cad import box, cyl_z, fan40, fan_grille, hex_field, rounded_rect_z, slot_z, text_rear, text_z, wire  # noqa: E402
 
 T = 1.5
@@ -124,15 +125,18 @@ def build(variant, lid=True):
     if variant == "orig":
         p["psu"] = U.his_psu(psu_x0 - 16.0, zf - 4.0 - 214.5).moved(Location((0, Y2, 0)))   # HRP-300 (his model)
     else:
-        b, f, t = C.hrp450(psu_x0, zf - 24.0, Y2, FAN_X)
-        p["psu"], p["fan_hub@psu"], p["comp_black@psuterm"] = b, f, t
+        for k, v in D.hrp450(psu_x0, zf - 24.0, Y2, FAN_X).items():
+            p[f"{k}@psu"] = v
     tf = fan40(-FAN_X, TOP_Y, zf - 22, zf - 2)                                            # board-side fan
     p["fan_frame@top"], p["fan_hub@top"] = tf
-    p["pcb_smart"] = box(-104, Y2 + 6, zr + 6, -14, Y2 + 7.6, zr + 136)                   # smart PDU board (90 x 130)
-    p["pd_module"] = U2.merge(*[box(-90 + i * 17.3 - 7.5, Y2 + 7.6, zr + 3, -90 + i * 17.3 + 7.5, Y2 + 19, zr + 25)
-                                for i in range(5)])
-    p["comp_black@pdu"] = U2.merge(*[box(-95 + i * 17, Y2 + 7.6, zr + 40, -91 + i * 17, Y2 + 8.6, zr + 44) for i in range(5)],
-                                   box(-66, Y2 + 7.6, zr + 70, -52.8, Y2 + 10, zr + 86.6))
+    # smart PDU board v2 on his outline, with his components where they stay; USB-C modules at the rear
+    z_edge = zr + 34.0
+    for k, v in D.board_to_world(D.his_pdu_board(smart=True), -104.0, Y2 + 6.0, z_edge).items():
+        p[k + "@board"] = v
+    for i in range(5):                       # his 5 channels: board x 61..129 -> world X = -104 + 141.8 - x
+        xw = -104.0 + 141.8 - (61.0 + i * 17.0)
+        for k, v in D.xpm52c_module(xw, TOP_Y, zr + 1.0).items():
+            p[f"{k}@pd{i}"] = v
     p["breaker"] = box(88 - 12, TOP_Y - 19, zr - 2, 88 + 12, TOP_Y + 7, zr + 22)            # C14 inlet body
     p["breaker_lever"] = box(88 - 8.5, TOP_Y + 9, zr - 4, 88 + 8.5, TOP_Y + 20, zr + 14)   # rocker
     # ---------------- bottom: our 10" UPS layout (pack + UPS board + BMS), shifted to the rear panel
@@ -159,7 +163,21 @@ def build(variant, lid=True):
     return p
 
 
+def board_scene(name, smart):
+    """Close-up of his PDU board (or smart v2) with its five USB-C modules, as built (no chassis)."""
+    p = {}
+    for k, v in D.board_to_world(D.his_pdu_board(smart=smart), -45.0, 0.0, -65.0).items():
+        p[k + "@board"] = v
+    for i in range(5):
+        xw = -45.0 + 141.8 - (61.0 + i * 17.0)
+        for k, v in D.xpm52c_module(xw, 12.6, -98.0).items():
+            p[f"{k}@pd{i}"] = v
+    C.scene(name, p, width=1600, height=1100, view=[0.35, 1.1, 0.75], fov=24, dist=0.82)
+
+
 def main():
+    board_scene("board_his_detail", smart=False)
+    board_scene("board_smart_detail", smart=True)
     for v in ("orig", "deep"):
         full = build(v)
         C.scene(f"c10_{v}_front_straight", full, width=1300, height=620, view=[0, 0.08, 1], fov=16, dist=0.66, ground=False)
