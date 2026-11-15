@@ -101,22 +101,22 @@ def shelf_front_right():
     return p, lab
 
 
-def shelf_rear():
+def shelf_rear(xt90_x=29.0, gx12_x=57.0):
     """Shelf rear, full width inside the walls (two printable halves split at X=-3)."""
     z0, z1 = -135.0, -132.0
     left = box(-219.4, -1, z0, -3.0, 42, z1) - hex_field(-212, -10, 5, 37, 4.2, 2.0, z0 - 1, z1 + 1)
     right = box(-3.0, -1, z0, 219.4, 42, z1)
     from his_panel_mods import xt90_cut
-    right -= xt90_cut(29.0, 19.5, z0 - 1, z1 + 1)
-    right -= cyl_z(57.0, 19.5, 6.1, z0 - 1, z1 + 1)
+    right -= xt90_cut(xt90_x, 19.5, z0 - 1, z1 + 1)
+    right -= cyl_z(gx12_x, 19.5, 6.1, z0 - 1, z1 + 1)
     right -= rounded_rect_z(170.0, 19.5, 30.0, 22.0, 1.5, z0 - 1, z1 + 1)      # DC breaker
     right -= hex_field(80, 140, 5, 37, 4.2, 2.0, z0 - 1, z1 + 1)
-    labs = merge(text_rear("BATTERY", 2.8, 29.0, 36.0, z0, 0.5), text_rear("BMS", 2.8, 57.0, 36.0, z0, 0.5),
+    labs = merge(text_rear("BATTERY", 2.8, xt90_x, 36.0, z0, 0.5), text_rear("BMS", 2.8, gx12_x, 36.0, z0, 0.5),
                  text_rear("BREAKER 40A", 2.8, 170.0, 36.0, z0, 0.5))
     return left, right, labs
 
 
-def build_shelf(dy=0.0, lid=True):
+def build_shelf(dy=0.0, lid=True, xt90_x=29.0, gx12_x=57.0):
     p = {}
     p["tray"] = his_step("19in_Single/19in_Single-Tray.stp")
     if lid:
@@ -131,8 +131,8 @@ def build_shelf(dy=0.0, lid=True):
     p["busbar"] = box(155, 14, 26, 185, 15.5, 42)
     p["breaker"] = box(156, 9, -132, 184, 31, -102)
     p["breaker_lever"] = box(165, 14, -138, 175, 26, -135)
-    p["plug"] = box(29 - 10.5, 14.0, -132, 29 + 10.5, 25.0, -114)        # XT90 socket body
-    p["gx12"] = Pos(57, 19.5, -132) * Cylinder(6, 18, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    p["plug"] = box(xt90_x - 10.5, 14.0, -132, xt90_x + 10.5, 25.0, -114)        # XT90 socket body
+    p["gx12"] = Pos(gx12_x, 19.5, -132) * Cylinder(6, 18, align=(Align.CENTER, Align.CENTER, Align.MIN))
     # shelf: one button (BMS master on/off) under the left LEDs (state of charge); right LEDs = BMS status
     p["panel@frontR"], p["label"], ui = U.front19_full(usbc=False, oled=False, label="BATTERY PACK",
                                                      sublabel="6S5P LiFePO4  19.2V  576Wh")
@@ -140,16 +140,16 @@ def build_shelf(dy=0.0, lid=True):
     shelf_fans = [fan40(fx, 21, 121.0, 131.0) for fx in U.FANS19_X]            # 4 x 40x10 mm, symmetric
     p["fan_frame"] = merge(*[f[0] for f in shelf_fans])
     p["fan_hub"] = merge(*[f[1] for f in shelf_fans])
-    left, right, labs = shelf_rear()
+    left, right, labs = shelf_rear(xt90_x, gx12_x)
     p["panel@rearL"], p["panel@rearR"], p["label@rear"] = left, right, labs
     # main leads: pack (+/-) at its right edge -> BMS -> fuse -> breaker -> XT90 (behind the pack)
     yt = ext["top"] + 3
     p["wire_red"] = merge(wire([(ext["x1"] - 6, yt, ext["z1"] - 6), (150, yt, 60), (170, 15, 48)]),
                           wire([(185, 15, 22), (200, yt, -20), (170, 31, -100)]),
-                          wire([(160, 30, -110), (100, 37, -118), (40, 30, -116)], r=2.8))
+                          wire([(160, 30, -110), (100, 37, -118), (xt90_x + 11, 30, -116)], r=2.8))
     p["wire_black"] = merge(wire([(ext["x1"] - 6, yt, ext["z0"] + 6), (122, yt, -40), (130, 12, -30)]),
-                            wire([(140, 12, -62), (120, 37, -112), (20, 26, -116)], r=2.8),
-                            wire([(146, 9, 0), (100, 37, -110), (57, 22, -114)], r=1.6))
+                            wire([(140, 12, -62), (120, 37, -112), (xt90_x - 9, 26, -116)], r=2.8),
+                            wire([(146, 9, 0), (100, 37, -110), (gx12_x, 22, -114)], r=1.6))
     if dy:
         p = {k: v.moved(Location((0, dy, 0))) for k, v in p.items()}
     return p

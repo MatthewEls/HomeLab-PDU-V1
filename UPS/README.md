@@ -11,6 +11,71 @@ This is a derivative of the HomeLab PDU and is released under the same licence, 
 
 ---
 
+## 0. Main version (Matthew's build), 19" 2U
+
+**Top 1U: PDU-UPS. Bottom 1U: battery shelf.** All bent sheet metal, powder coated.
+
+![Main version, front](renders/19in_Main-Front-Straight.png)
+![Main version, rear](renders/19in_Main-Rear-Straight.png)
+![Main version, inside](renders/19in_Main-PDU_UPS-Internal.png)
+
+### Power
+- **Two of ShrikeLab's HRP-300-24 PSUs, side by side.**
+  - Both feed one 24V bus through an **LTC4370** diode-OR controller with current balancing. So
+    they share the load: **≈ 600W usable with both** (2 × 336W with ~10% margin).
+  - Either can fail without the bus dropping: **≈ 300W with one**.
+- **Load shedding with one PSU.** The XPM52C USB-C modules hold fixed power profiles (no
+  renegotiation, as in his design), so instead of lowering every port the firmware keeps the
+  **highest-priority outputs at full power** and switches off the rest:
+  1. charging is paused first;
+  2. then AUX and USB-A ports;
+  3. then USB-C ports, from the bottom of a user-set priority list, until the load fits.
+- **Mains input, configurable per build:**
+  - **Dual input:** IEC A → PSU A and IEC B → PSU B, so each can sit on a different circuit or UPS.
+  - **Single input:** IEC A, fused, is wired internally to both PSUs (≈ 3.2A at 230V in total), and a
+    blank plate covers the IEC B opening.
+  - **Never link the two inlets.** The pins of the unused inlet would be live.
+
+### Outputs (all on one side of the rear)
+
+| Type | Count | Rating | Switching |
+|---|---|---|---|
+| USB-C PD (his XPM52C modules) | 5 | 65W each | eFuse per port (TPS1663) |
+| USB-A | 5 | 5V, 2.4A each (BC1.2/Apple charging detect) | USB power switch per port |
+| Barrel 5.5 × 2.1mm | 6 | 2 × 12V, 2 × 53.5V (48V jumper), 2 × AUX 5–22V; 100W total | eFuse per port |
+
+Every output can be switched by the ESP, along with battery backup and the whole system (§5B).
+
+### Rear layout (seen from behind)
+
+`[ AC A | vents | AC B ]  BATTERY · BMS · LAN   ||   DC ×6 · USB-A ×5 · USB-C ×5`
+
+**Inputs on one side, outputs on the other.** The PSUs sit behind the inputs, with their terminals
+next to their IEC inlets. The electronics (output board, UPS board, DC board) sit behind the outputs.
+
+### Front
+- One-piece symmetric front: 4 fans at ±70/±159mm and the OLED centred.
+- **One button** at the left with **its three LEDs above it**.
+- USB-C service port at the right.
+- The battery shelf follows the same pattern: its own button (BMS on/off) with its LEDs above it.
+
+### Power budget *(est.)*
+
+| | Max |
+|---|---|
+| 5 × USB-C | 325W |
+| 5 × USB-A | 60W |
+| 6 × barrel | 100W |
+| Charging | 65–100W |
+| **Total** | **≈ 550–585W**, within 600W with both PSUs; shedding applies with one |
+
+| Battery shelf (576Wh nominal, ≈ 485Wh usable) | Runtime |
+|---|---|
+| 150W | ≈ 3h15 |
+| Network only (~50W) | ≈ 9h |
+
+---
+
 ## 1. Requirements
 
 | # | Requirement | Target |
@@ -494,6 +559,9 @@ here; next step is the offline JLC parts database).
 | DC out: 53.5V | TI LM5155 boost controller + 100V FET | 2 × 53.5V jacks (48V by jumper) | ≈ 80W rating |
 | DC out: AUX | TI TPS55288 (2.7–36V in, 0.8–22V out over I²C) | 2 configurable jacks | One per port |
 | Port switches | TI TPS1663 eFuse (60V, 6A, current monitor) | 6 DC ports + 5 USB-C ports (smart PDU board) | |
+| PSU sharing | ADI LTC4370 two-supply diode-OR current-balancing controller + 2 × N-FET pairs | Main version: PSU A + PSU B share the load | Replaces the 2 × LM74700 |
+| USB-A 5V | 5V / 12A buck from 24V (e.g. TI TPS566242 class, or 2 × 6A) + TPS2553 USB power switch per port + TPS2514 charge-detect | 5 × USB-A, 2.4A each | |
+| Mains (single-input build) | IEC C14 with fuse and switch; blank plate for the second opening | | Internal split to both PSUs |
 | Barrel jacks | 5.5 × 2.1mm panel jack, M8 (DC-099 style) | Identical for all 6 ports; stickers mark the voltage | Check the current rating ≥ 5A |
 | Fans | Noctua NF-A4x20 PWM (units), NF-A4x10 PWM (battery shelf) | Cooling requirement R13 | |
 

@@ -398,9 +398,9 @@ def latch_button(cx, cy, z_face):
 def front19_full(button=True, usbc=True, oled=True, leds=True, label=None, sublabel=None):
     """One-piece 19" front (Matthew's sheet-metal build), mirror-symmetric about X=0:
 
-        [ear] LEDs/button . fan . fan | OLED | fan . fan . LEDs/USB-C [ear]
+        [ear] LEDs/button . fan . fan | OLED | fan . fan . USB-C [ear]
 
-    One button per unit, under the left LED group; a USB-C service port under the right group."""
+    One button per unit with its LEDs above it (left end); a USB-C service port at the right end."""
     z0, z1 = 135.0, 138.0
     p = rounded_rect_z(0, 21, 483.2, 44, 3, z0, z1)
     for sx in (-1, 1):
@@ -420,12 +420,11 @@ def front19_full(button=True, usbc=True, oled=True, leds=True, label=None, subla
         p -= rounded_rect_z(0, 23, 33, 17, 1.5, z0 - 1, z1 + 1)
         for k, v in oled_and_leds(0, 23, z0, (), 30):
             ui[k] = v
-    if leds:
-        for side, sx in (("L", -1), ("R", 1)):
-            for i, key in enumerate(("led_g", "led_a", "led_r")):
-                x = sx * END19_X + (i - 1) * 8
-                p -= cyl_z(x, LED_Y, 1.7, z0 - 1, z1 + 1)
-                ui[f"{key}@{side}"] = cyl_z(x, LED_Y, 1.5, z0 - 3, z1 + 0.6)
+    if leds:     # one LED group, above the button only
+        for i, key in enumerate(("led_g", "led_a", "led_r")):
+            x = -END19_X + (i - 1) * 8
+            p -= cyl_z(x, LED_Y, 1.7, z0 - 1, z1 + 1)
+            ui[f"{key}@L"] = cyl_z(x, LED_Y, 1.5, z0 - 3, z1 + 0.6)
     p += box(-216, 0.5, z0 - 4, 216, 2.5, z0) + box(-216, 38.5, z0 - 4, 216, 40.5, z0)
     lab = None
     if label:
