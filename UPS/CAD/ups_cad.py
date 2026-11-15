@@ -360,7 +360,7 @@ def his_stl(rel, x=0.0, y=0.0, z=0.0, rot_y=0.0):
 
 def his_psu(x0, z0):
     """HRP-300 model, long axis along Z, placed with min corner at (x0, 0, z0)."""
-    s = import_step(str(HIS / "Universal" / "HRP-300.stp")).rotate(Axis.X, -90).rotate(Axis.Y, 90)
+    s = import_step(str(HIS / "Universal" / "HRP-300.stp")).rotate(Axis.X, -90).rotate(Axis.Y, -90)  # terminals to the rear
     b = s.bounding_box()
     return s.moved(Location((x0 - b.min.X, -b.min.Y, z0 - b.min.Z)))
 

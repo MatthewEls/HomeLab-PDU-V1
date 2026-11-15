@@ -21,7 +21,7 @@ This is a derivative of the HomeLab PDU and is released under the same licence, 
 | R4 | Graceful shutdown | PCs are told to shut down over the network, using a standard protocol (NUT) |
 | R5 | Shutdown policies | Configurable: at X% battery, at Y minutes remaining, or after N minutes on battery |
 | R6 | Auto power-on | After a shutdown, outputs are cut, then restored when mains is back and stable |
-| R7 | Form factors | 10" rack unit stacked under the PDU; 19" side-by-side unit (PDU + battery in one 1U) |
+| R7 | Form factors | 10" UPS unit stacked under the PDU; 19" Single with the UPS in its empty half; 19" 2U (redundant-PSU PDU-UPS + battery shelf). All inside ShrikeLab's shells |
 | R8 | PDU compatibility | No changes to the PDU's PCB. It only sees a normal 24V supply |
 | R9 | Monitoring | Battery %, runtime, load watts, voltages, temperatures, available over the network |
 | R10 | Safety | Cell-level battery protection, fusing, thermal cut-off, no charging out of temperature range |
@@ -242,8 +242,6 @@ BMS (front). One cell holder and one PCB serve both.
 | Link to the PDU | two short XT60 jumper cables at the rear | internal cables over his internal wall to the PSU and PDU board |
 | Fan | 40mm at the front of the electronics column | same |
 
-**Still to design:** a 10" PDU rear-panel variant with two XT60 sockets (PSU out, 24V in), so the
-PDU's PSU can be routed through the UPS.
 
 ### 5.2 Renders (concept; see `CAD/`)
 
@@ -256,17 +254,87 @@ PDU's PSU can be routed through the UPS.
 | ![stack](renders/10in_Stack-Front.png) | ![stack rear](renders/10in_Stack-Rear.png) |
 | His 10" PDU stacked on the UPS | Stack, rear |
 
-### 5.3 Thermal
+### 5.3 19" 2U model: redundant PSUs + battery shelf
+
+| | Top 1U: PDU-UPS | Bottom 1U: battery shelf |
+|---|---|---|
+| Shell | his `19in_Dual` tray, lid, fronts, rears | his `19in_Single` tray and lid |
+| Contents | **Left half:** his PDU assembly unchanged (PSU A + board, 5 USB-C outputs). **Right half:** PSU B + our UPS board where his second PDU board would sit | 6S5P LiFePO4 (30 × 32700, 10 across × 3 deep), BMS, MIDI fuse, 40A DC breaker. **No converter electronics** |
+| Front | his left front unchanged; his right front with an OLED window + 3 LEDs added (his button becomes the UPS button) | his blank left front; new right half with vents and label |
+| Rear | his left rear unchanged (IEC A + USB-C window); his right rear with the USB-C window replaced by XT90 BATTERY, GX12 BMS, RJ45 LAN (IEC B kept) | XT90 BATTERY, GX12 BMS, breaker, vents |
+| Links | XT90 battery cable + GX12 BMS cable (UART + NTC) between the two units at the rear | |
+
+**Redundancy:** both HRP-300s feed one 24V bus, each through its own ideal diode (LM74700 + FET) on
+the UPS board. Each has its own IEC inlet, so they can sit on different mains feeds. One HRP-300
+(≈ 336W) carries the full 5-port load (325W max) on its own. The firmware reports each PSU
+separately ("PSU A failed" is a NUT alert, not an outage) and throttles charging when only one is up.
+BQ25822 ACUV sensing takes a diode-OR of both PSU outputs *before* the ideal diodes, so backup starts
+only when **both** are gone.
+
+**Battery shelf energy** *(est.)*: 576Wh nominal, ≈ 485Wh usable.
+
+| Load | Runtime |
+|---|---|
+| 325W | ≈ 1h30 |
+| 150W | ≈ 3h15 |
+| 60W | ≈ 8h |
+
+Backup current is unchanged (≈ 21A at 350W), so each cell carries only ≈ 4.3A.
+
+| | |
+|---|---|
+| ![2U front](renders/19in_2U-Front.png) | ![2U rear](renders/19in_2U-Rear.png) |
+| 2U, front | 2U, rear: two IEC inlets, USB-C outputs, battery + BMS cables |
+| ![2U top](renders/19in_2U-PDU_UPS-Internal.png) | ![2U shelf](renders/19in_2U-Battery-Internal.png) |
+| PDU-UPS, lid off: PSU A + PDU board (left), PSU B + UPS board (right) | Battery shelf, lid off |
+
+### 5.4 Rear-panel updates for his originals
+
+His **10" Single** and **19" Single** get modified rear panels so they can use an external UPS. These are
+his own STL files edited in place (patch + cut + raised labels), so they are drop-in replacements in
+the same coordinates: `CAD/his_mods/`.
+
+| His file | Change |
+|---|---|
+| `10in_Single-Rear.stl` | Vent block (behind the PSU's terminals) → XT60 **24V IN** + XT60 **PSU OUT** |
+| `19in_Single-Rear_1.stl` | Vents between the USB-C window and IEC inlet → two XT60s stacked (**PSU OUT** / **24V IN**) |
+| `19in_Dual-Rear_1.stl` | (2U model) USB-C window → XT90 **BATTERY**, GX12 **BMS**, RJ45 **LAN** |
+| `19in_Dual-Front_1.stl` | (2U model) OLED window + 3 status LEDs between his fans |
+| `19in_Dual-Divider.STL` | (2U model) 14 × 16mm cable notch for the 24V links between the halves |
+
+Wiring inside his PDU: PSU +V/-V → **PSU OUT**; **24V IN** → board J1. Without a UPS, a short XT60
+loop plug (PSU OUT → 24V IN) restores the original behaviour.
+
+![His panels, modified](renders/His-Panel-Mods.png)
+
+![10in stack, rear](renders/10in_Stack-Rear.png)
+
+*10" stack with the jumper cables: PDU PSU OUT → UPS 24V IN, UPS 24V OUT → PDU 24V IN.*
+
+### 5.5 Connector rules (so nothing can be plugged in wrong)
+
+| Connection | Connector | Why |
+|---|---|---|
+| Regulated 24V bus (PSU OUT / 24V IN / 24V OUT) | **XT60** | 30A rating, cheap, matches 15A bus |
+| Raw battery (6S, 17–22V, up to ~25A) | **XT90** | Different size from XT60, so a battery can never be plugged into a 24V bus port |
+| BMS data (UART + NTC) | **GX12 4-pin** | Locking, can't be confused with power |
+| Network | RJ45 | |
+
+All panel cut-outs are nominal (see `CAD/his_panel_mods.py`). Check them against the actual
+connectors before printing.
+
+### 5.6 Thermal
 
 - Backup at 350W is about 21A through the FETs and inductor, so expect roughly 15–20W of converter
   loss *(est.)*. The 40mm fan runs only on battery or when the board is hot, and exhausts through
   the rear vents.
 - The pack's thermistor (NTC) feeds both the BQ25822 TS pin and the BMS.
 
-### 5.4 CAD files
+### 5.7 CAD files
 
-- `CAD/ups_cad.py` (build123d) builds everything from his STEP/STL files plus our parts. Run it
-  with `/opt/eda/bin/python UPS/CAD/ups_cad.py`.
+- `CAD/ups_cad.py` (build123d): 10" unit and 19" Single layouts. `CAD/his_panel_mods.py`
+  (trimesh + manifold3d): edits his panels. `CAD/ups_cad_2u.py`: 2U model and 10" stack scenes.
+  Run them in that order with `/opt/eda/bin/python`.
 - `CAD/step/`: STEP files of our new parts (front and rear panels, cell holder).
 - `CAD/render/`: three.js renderer (headless Chromium). Install with `npm install`, then render with
   `DSF=2 node render.js ../build/<scene> out.png`.
