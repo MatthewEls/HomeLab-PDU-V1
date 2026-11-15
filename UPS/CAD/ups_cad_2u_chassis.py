@@ -145,15 +145,27 @@ def rear_2u():
     c += rounded_rect_z(RJ45_X, yc, 16.6, 13.6, 0.8, z0 - 1, z1 + 1)
     c += rounded_rect_z(IEC_X, yc, 28.0, 31.5, 1.5, z0 - 1, z1 + 1)
     c += rounded_rect_z(ROCKER_X, yc, 30.0, 22.0, 1.5, z0 - 1, z1 + 1)
-    for sx in (-1, 1):                                                        # PSU (DC end) vents
-        lo, hi = 118.0, 180.0
-        c += hex_field(-hi if sx < 0 else lo, -lo if sx < 0 else hi, Y2 + 4, Y_TOP - 3, 3.4, 1.6, z0 - 1, z1 + 1)
-    # bottom (battery): chain-out + breaker + vents
+    # bottom (battery): chain-out + breaker
     yo = U.BANK_OUT_Y
     c += U.xt90_cut_local(BAT_XT90_X, yo, z0 - 1, z1 + 1)
     c += cyl_z(BAT_GX12_X, yo, 6.1, z0 - 1, z1 + 1)
     c += rounded_rect_z(170.0, 19.5, 30.0, 22.0, 1.5, z0 - 1, z1 + 1)
-    c += hex_field(-212, 58, 5, 38, 4.2, 2.0, z0 - 1, z1 + 1)
+    # maximum ventilation: honeycomb everywhere else
+    pc = USBC_X0 + 2 * USBC_PITCH
+    keep = [
+        (pc - 43.3, yc - 11.6, pc + 43.3, yc + 11.6), (pc - 33, yc + 12.5, pc + 33, yc + 17.5),        # USB-C + label
+        (USBA_COLS[0] - 7.1, yc + 4.7, USBA_COLS[2] + 7.1, yc + 11.3),                                # USB-A rows
+        (USBA_COLS[0] + 0.4, yc - 11.3, USBA_COLS[1] + 14.6, yc - 4.7), (13, yc + 12.5, 33, yc + 17.5),
+        (BARREL_X[0] - 6, yc - 15.5, BARREL_X[2] + 6, yc + 15.5), (62, yc + 15.5, 72, yc + 20.5),      # DC jacks + nuts
+        (RJ45_X - 8.3, yc - 6.8, RJ45_X + 8.3, yc + 6.8), (RJ45_X - 5, yc + 8, RJ45_X + 5, yc + 12),    # LAN
+        (IEC_X - 14, yc - 15.75, IEC_X + 14, yc + 15.75), (IEC_X - 8, yc + 18, IEC_X + 8, yc + 22),     # AC inlet
+        (ROCKER_X - 15, yc - 11, ROCKER_X + 15, yc + 11), (ROCKER_X - 9, yc + 13, ROCKER_X + 9, yc + 17),
+        (BAT_XT90_X - 16.65, yo - 5.75, BAT_XT90_X + 16.65, yo + 5.75), (BAT_XT90_X - 11, yo + 7, BAT_XT90_X + 11, yo + 10.6),
+        (BAT_GX12_X - 6.1, yo - 6.1, BAT_GX12_X + 6.1, yo + 6.1), (BAT_GX12_X - 10, yo + 7, BAT_GX12_X + 10, yo + 10.6),
+        (155, 8.5, 185, 30.5), (155, 33, 185, 37),                                                    # breaker + label
+        (-X_IN, SHELF_Y - 1.5, X_IN, Y2 + 1.5),                                                       # shelf band
+    ]
+    c += U.vent_fill(-X_IN + 5, X_IN - 5, -T_SHEET + 4, Y_TOP + T_LID - 4, keep, z0 - 1, z1 + 1)
     p -= c
     labs = U2.merge(*[text_rear(t, 2.4, x, y, z0, 0.5) for t, x, y in (
         ("USB-C  140W | 65W | 65W | 65W | 30W", USBC_X0 + 2 * USBC_PITCH, yc + 15), ("USB-A", 23.0, yc + 15),

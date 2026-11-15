@@ -81,6 +81,26 @@ def hex_field(x0, x1, y0, y1, r, gap, z0, z1):
     return out
 
 
+def vent_fill(x0, x1, y0, y1, keepouts, z0, z1, r=3.6, gap=1.7, margin=2.5):
+    """Honeycomb vents over a whole panel area, skipping any hex that would touch a keep-out
+    rectangle (connector cut-outs, screw holes, labels, stiffening bands) plus `margin`."""
+    ko = [(a - margin, b - margin, c + margin, d + margin) for a, b, c, d in keepouts]
+    hw, hh = r * math.sqrt(3) / 2, r
+    dx = 2 * hw + gap
+    dy = 1.5 * r + gap * math.sqrt(3) / 2
+    out, row, y = None, 0, y0 + hh
+    while y + hh <= y1 + 1e-6:
+        x = x0 + hw + (dx / 2 if row % 2 else 0)
+        while x + hw <= x1 + 1e-6:
+            if not any(x + hw > a and x - hw < c and y + hh > b and y - hh < d for a, b, c, d in ko):
+                h = extrude(Plane.XY.offset(z0) * Pos(x, y) * Rot(0, 0, 30) * RegularPolygon(r, 6), amount=z1 - z0)
+                out = h if out is None else out + h
+            x += dx
+        y += dy
+        row += 1
+    return out
+
+
 def fan_grille(cx, cy, z0, z1):
     """His front-panel fan grille style: three ring slots broken by four spokes."""
     rings = None

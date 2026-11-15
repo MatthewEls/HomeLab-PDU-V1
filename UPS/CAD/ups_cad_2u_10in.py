@@ -87,12 +87,21 @@ def rear(zr, variant):
     c = rounded_rect_z(-54.0, TOP_Y, 88.6, 24.6, 2.0, z0 - 1, z1 + 1)          # his 5 x USB-C window (top)
     c += rounded_rect_z(88.0, TOP_Y - 6, 26.0, 28.0, 1.5, z0 - 1, z1 + 1)    # fused C14 inlet (PSU side)
     c += rounded_rect_z(88.0, TOP_Y + 14.5, 19.0, 12.5, 1.2, z0 - 1, z1 + 1)    # small 2-pole mains rocker
-    c += hex_field(8, 72, Y2 + 4, Y_TOP - 3, 3.2, 1.6, z0 - 1, z1 + 1)         # PSU rear vents (terminal end)
-    # bottom: LAN (UPS board edge), BAT OUT + BUS OUT (bank chain positions), vents
+    # bottom: LAN (UPS board edge), BAT OUT + BUS OUT (bank chain positions)
     c += rounded_rect_z(95.0, 13.35, 16.6, 13.6, 0.8, z0 - 1, z1 + 1)
     c += U.xt90_cut_local(U.EXP10_XT90_X, U.BANK_OUT_Y, z0 - 1, z1 + 1)
     c += cyl_z(U.BANK10_GX_X, U.BANK_OUT_Y, 6.1, z0 - 1, z1 + 1)
-    c += hex_field(-100, -4, 5, 37, 4.0, 1.9, z0 - 1, z1 + 1)
+    xe, xg, yo = U.EXP10_XT90_X, U.BANK10_GX_X, U.BANK_OUT_Y
+    keep = [
+        (-98.3, TOP_Y - 12.3, -9.7, TOP_Y + 12.3), (-82, TOP_Y + 13, -26, TOP_Y + 18),                 # USB-C + label
+        (75, TOP_Y - 20, 101, TOP_Y + 8), (80, TOP_Y - 24, 96, TOP_Y - 20),                           # AC inlet + label
+        (78.5, TOP_Y + 8.25, 97.5, Y_TOP + 1.2),                                                     # rocker + label
+        (86.7, 6.55, 103.3, 20.15), (90, 21, 100, 25),                                               # LAN
+        (xe - 16.65, yo - 5.75, xe + 16.65, yo + 5.75), (xe - 11, yo + 7, xe + 11, yo + 10.6),         # BAT OUT
+        (xg - 6.1, yo - 6.1, xg + 6.1, yo + 6.1), (xg - 10, yo + 7, xg + 10, yo + 10.6),               # BUS OUT
+        (-X_IN, SHELF_Y - 1.5, X_IN, Y2 + 1.5),                                                      # shelf band
+    ]
+    c += U.vent_fill(-X_IN + 5, X_IN - 5, -T + 4, Y_TOP + 1.2 - 4, keep, z0 - 1, z1 + 1)
     p -= c
     labs = U2.merge(*[text_rear(t, 2.2, x, y, z0, 0.5) for t, x, y in (
         ("USB-C 5 x 65W", -54.0, TOP_Y + 15.5), ("AC IN", 88.0, TOP_Y - 22), ("POWER", 88.0, TOP_Y + 22.5),
