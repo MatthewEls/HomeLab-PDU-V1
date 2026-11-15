@@ -224,6 +224,9 @@ def hrp450(x0, z_front, y0, fan_cx):
 # ---------------------------------------------------------------- IPS LCD front displays (locked)
 LCD = {   # active area (w, h), module outline (w, h, t), window = active + 1 mm
     "5.0":  dict(aa=(108.0, 64.8), mod=(120.7, 75.8, 3.0), res="800x480 IPS, RGB"),
+    # Waveshare ESP32-S3-Touch-LCD-4.3 (touch version): its own ESP32-S3 + PSRAM, 5-point touch.
+    # Board 106.1 x 67.8 (Waveshare docs); 4.3" 800x480 active area 95.04 x 53.86 (standard panel).
+    "wvs4.3": dict(aa=(95.04, 53.86), mod=(106.1, 67.8, 1.1), res="Waveshare ESP32-S3-Touch-LCD-4.3, 800x480, touch"),
     "2.8p": dict(aa=(43.2, 57.6), mod=(50.0, 69.2, 2.45), res="240x320 IPS portrait, SPI"),
     "1.9":  dict(aa=(42.72, 22.7), mod=(49.72, 25.8, 1.4), res="170x320 IPS bar, SPI"),
 }
@@ -242,6 +245,32 @@ def lcd_window(kind):
     return aw + 1.0, ah + 1.0
 
 
+def waveshare_43(cx, cy, z_face):
+    """Waveshare ESP32-S3-Touch-LCD-4.3 behind the panel: touch glass (front surface, no extra lens),
+    LCD, board with the ESP32-S3 module and connectors on the back, on 4 x M2.5 press-in standoffs.
+    Hole positions are assumed 3.5 mm in from the corners - confirm from Waveshare's outline drawing."""
+    aw, ah = LCD["wvs4.3"]["aa"]
+    bw, bh, gt = LCD["wvs4.3"]["mod"]
+    z = z_face - 0.3
+    out = {"comp_black@glass": box(cx - bw / 2 + 0.4, cy - bh / 2 + 0.4, z - gt, cx + bw / 2 - 0.4, cy + bh / 2 - 0.4, z),
+           "screen": box(cx - aw / 2, cy - ah / 2, z - 0.06, cx + aw / 2, cy + ah / 2, z + 0.0)}
+    z -= gt
+    out["comp_black@lcd"] = box(cx - bw / 2 + 2, cy - bh / 2 + 2, z - 3.2, cx + bw / 2 - 2, cy + bh / 2 - 2, z)
+    z -= 3.2
+    out["pcb_disp"] = box(cx - bw / 2, cy - bh / 2, z - 1.6, cx + bw / 2, cy + bh / 2, z)
+    z -= 1.6
+    out["usbc"] = U.box(cx + 18, cy - 22, z - 3.2, cx + 26.9, cy - 14.5, z)                       # USB-C (approx.)
+    out["screw@esp"] = U.box(cx - 30, cy - 9, z - 3.1, cx - 12, cy + 16.5, z)                   # ESP32-S3 module can
+    out["molex@hdr"] = U.box(cx + 30, cy + 10, z - 6, cx + 46, cy + 16, z)                      # I/O header
+    so = None
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            s_ = cyl_z(cx + sx * (bw / 2 - 3.5), cy + sy * (bh / 2 - 3.5), 2.2, z, z_face)
+            so = s_ if so is None else so + s_
+    out["screw"] = so
+    return out
+
+
 def lcd_display(kind, cx, cy, z_face, panel_t=1.5):
     """Window-side stack behind a front panel whose inner face is at z_face:
     cover lens (1.5) -> LCD module -> display PCB on 4 x M3 press-in standoffs (PEM-style).
@@ -250,6 +279,10 @@ def lcd_display(kind, cx, cy, z_face, panel_t=1.5):
     mw, mh, mt = LCD[kind]["mod"]
     z = z_face
     out = {}
+    if kind == "wvs4.3":
+        out = waveshare_43(cx, cy, z_face)
+        z_face = z_face + 1.2              # UI drawn on the touch glass face
+        return _ui(out, aw, ah, cx, cy, z_face)
     out["lens"] = box(cx - mw / 2 + 1, cy - mh / 2 + 1, z - 1.5, cx + mw / 2 - 1, cy + mh / 2 - 1, z)
     z -= 1.5
     out["comp_black@lcd"] = box(cx - mw / 2, cy - mh / 2, z - mt, cx + mw / 2, cy + mh / 2, z)
@@ -263,6 +296,10 @@ def lcd_display(kind, cx, cy, z_face, panel_t=1.5):
             s = cyl_z(cx + sx * (bw / 2 - 3), cy + sy * (bh / 2 - 3), 2.5, z - 3.6, z_face)
             so = s if so is None else so + s
     out["screw"] = so
+    return _ui(out, aw, ah, cx, cy, z_face)
+
+
+def _ui(out, aw, ah, cx, cy, z_face):
     # sample UI (dark theme): battery gauge, readouts, history graph, port tiles
     zt = (z_face - 1.5 - 0.06, z_face - 1.5 + 0.0)
 

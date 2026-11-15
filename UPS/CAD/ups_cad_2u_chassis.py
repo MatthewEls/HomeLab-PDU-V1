@@ -41,7 +41,7 @@ PSU_W, PSU_L, PSU_H = 105.0, 218.0, 41.0
 PSU_A_X, PSU_B_X = -X_IN, X_IN - PSU_W                 # outer edges
 PSU_Z_FRONT = 112.0                                     # body front (AC + fan end); AC terminals to +12
 PSU_AX = PSU_A_X + PSU_W / 2                             # -166.9
-SCREEN_Y = 43.0                                          # 5.0" 800x480 IPS, centred on the 2U panel (locked)
+SCREEN_Y = 43.0                                          # Waveshare ESP32-S3-Touch-LCD-4.3, centred (chosen)
 FAN_COLS = (-PSU_AX, 90.0)                               # |X| of the fan / grille columns: 166.9, 90
 TOP_Y, BOT_Y = 64.0, 21.0                                # centre heights of top / bottom rows
 
@@ -91,8 +91,8 @@ def tft35(cx, cy, z_face):
     return mod, glass, U2.merge(px, lines, graph), bars + ok, warn
 
 
-def front_2u(screen="5.0"):
-    """screen: "5.0" (large, centred) | "bar-top" | "bar-bottom" (1.9\" IPS bar in the top/bottom row centre)."""
+def front_2u(screen="wvs4.3"):
+    """screen: "wvs4.3" (Waveshare ESP32-S3-Touch-LCD-4.3, default) | "5.0" | "bar-top" | "bar-bottom" (1.9\" IPS bar)."""
     z0, z1 = Z_FRONT, Z_FRONT + 3.0
     p = rounded_rect_z(0, PANEL_H / 2 - T_SHEET, 482.6, PANEL_H, 3, z0, z1)
     y_base = -T_SHEET                                     # panel bottom edge
@@ -103,8 +103,8 @@ def front_2u(screen="5.0"):
         for sx in (-1, 1):
             p -= fan_grille(sx * cx, TOP_Y, z0 - 1, z1 + 1)
             p -= fan_grille(sx * cx, BOT_Y, z0 - 1, z1 + 1)
-    kind = "5.0" if screen == "5.0" else "1.9"
-    sy = SCREEN_Y if screen == "5.0" else (TOP_Y if screen == "bar-top" else BOT_Y + 1.0)
+    kind = screen if screen in ("5.0", "wvs4.3") else "1.9"
+    sy = SCREEN_Y if kind != "1.9" else (TOP_Y if screen == "bar-top" else BOT_Y + 1.0)
     ww, wh = D.lcd_window(kind)
     p -= rounded_rect_z(0, sy, ww, wh, 1.0, z0 - 1, z1 + 1)
     ui, btn = {}, None
@@ -119,8 +119,8 @@ def front_2u(screen="5.0"):
     ui["button"] = btn
     p -= rounded_rect_z(205.0, SCREEN_Y, 9.4, 3.6, 1.6, z0 - 1, z1 + 1)      # USB-C service, right end
     ui["comp_black@usbc"] = box(205 - 4.5, SCREEN_Y - 1.6, z0 - 14, 205 + 4.5, SCREEN_Y + 1.6, z0)
-    ly = 4.6 if screen == "5.0" else (BOT_Y + 1.0 if screen == "bar-top" else TOP_Y)
-    lab = U2.merge(text_z("HOMELAB PDU + UPS", 2.8 if screen == "5.0" else 4.0, 0, ly, z1, 0.6),
+    ly = 4.6 if kind != "1.9" else (BOT_Y + 1.0 if screen == "bar-top" else TOP_Y)
+    lab = U2.merge(text_z("HOMELAB PDU + UPS", 2.8 if kind != "1.9" else 4.0, 0, ly, z1, 0.6),
                    text_z("SYSTEM", 2.2, bx, TOP_Y + 19.5, z1, 0.5), text_z("BATTERY", 2.2, bx, BOT_Y + 20.5, z1, 0.5),
                    text_z("SERVICE", 2.2, 205.0, SCREEN_Y + 6, z1, 0.5))
     ui["_screen"] = (kind, sy)
@@ -199,7 +199,7 @@ def chassis():
     return floor + walls, lid, shelf, br
 
 
-def build(lid=True, screen="5.0"):
+def build(lid=True, screen="wvs4.3"):
     p = {}
     tray, lid_, shelf, br = chassis()
     p["chassis"], p["shelf"], p["bracket"] = tray, shelf, br

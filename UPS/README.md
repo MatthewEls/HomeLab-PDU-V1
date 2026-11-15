@@ -34,7 +34,7 @@ This is a derivative of the HomeLab PDU and is released under the same licence, 
 
    | Unit | Default screen | Alternatives |
    |---|---|---|
-   | 19" 2U | **5.0" 800×480 IPS**, landscape, centred | 1.9" bar, top or bottom centre |
+   | 19" 2U | **Waveshare ESP32-S3-Touch-LCD-4.3** (800×480, 5-point touch, its own ESP32-S3 + PSRAM), centred | 1.9" bar, top or bottom centre; (5.0" bare panel considered, too big as a Waveshare board) |
    | 10" 2U | **2.8" 240×320 IPS**, portrait, centred | 1.9" bar, top or bottom centre |
    | 1U units | **1.9" 170×320 IPS bar** | — |
 
@@ -44,8 +44,12 @@ This is a derivative of the HomeLab PDU and is released under the same licence, 
    - The bare panel is bonded with a VHB frame to a front display board, with its FPC in a ZIF socket.
    - The board sits on **4 × M3 self-clinching standoffs** in the front panel, masked from the
      powder coat.
-   - The 5" RGB panel gets its own ESP32-S3 (+PSRAM) on the display board, linked to the main
-     controller by UART. The SPI panels run from the main controller.
+   - **19":** the Waveshare 4.3" board is the display controller (ESP32-S3 + PSRAM on board). It needs
+     5V from a small buck off the 24V bus and links to the UPS controller over UART/RS-485 (confirm
+     the headers on the purchased board). Its touch glass is the front surface, so it has no extra
+     lens. It sits on 4 × M2.5 press-in standoffs, with the hole positions to confirm from Waveshare's
+     outline drawing. Chosen because it's sold worldwide (and at a reasonable price in South Africa).
+   - The SPI panels (10" and 1U) run from the main controller.
 
 Real part dimensions and their sources: [`PART_ENVELOPES.md`](PART_ENVELOPES.md).
 
