@@ -170,6 +170,10 @@ def main():
     for k, v in build_main(lid=False).items():
         sc.add(k.replace("@", "_"), v, style=k.split("@")[0])
     sc.write(width=1800, height=1000, view=[0.35, 1.25, 0.9], fov=24, dist=0.88)
+    sc = U.Scene("main_shelf_internal")
+    for k, v in U2.build_shelf(lid=False, xt90_x=XT90_X, gx12_x=GX12_X, vents=SHELF_VENTS).items():
+        sc.add(k.replace("@", "_"), v, style=k.split("@")[0])
+    sc.write(width=1800, height=1000, view=[0.5, 1.15, 1.0], fov=24, dist=0.88)
     rp, _ = main_rear()
     export_step(rp, str(U.STEP / "19in_Main-Rear.step"))
     export_step(top["panel@front"].moved(Location((0, -U1, 0))), str(U.STEP / "19in_Main-Front.step"))
