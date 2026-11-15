@@ -377,6 +377,51 @@ def front19_left(fans_x=FANS19L_X):
     return p, lab
 
 
+FANS19_X = (-159.0, -70.0, 70.0, 159.0)     # symmetric 19" front fans (his right-half positions, mirrored)
+BUTTONS19_X = (-28.5, 28.5)
+LEDS19_L = (-212.0, -204.0, -196.0)
+LEDS19_R = (196.0, 204.0, 212.0)
+FAN19_Z = (113.0, 133.0)
+
+
+def front19_full(buttons=BUTTONS19_X, oled=True, leds=True, label=None, sublabel=None):
+    """One-piece 19" front (Matthew's sheet-metal build), mirror-symmetric about X=0:
+    [ear] LEDs . fan . fan . button | OLED | button . fan . fan . LEDs [ear].
+    Returns (panel, label, ui) where ui is a dict of display/LED/button parts."""
+    z0, z1 = 135.0, 138.0
+    p = rounded_rect_z(0, 21, 483.2, 44, 3, z0, z1)
+    for sx in (-1, 1):
+        for hy in (HOLES_1U[0], 22.225 - 1, HOLES_1U[1]):
+            p -= slot_z(sx * EAR19, hy, 8, 5, z0 - 1, z1 + 1)
+    for fx in FANS19_X:
+        p -= fan_grille(fx, 21, z0 - 1, z1 + 1)
+    ui = {}
+    for bx in buttons:
+        p -= cyl_z(bx, 21, 8, z0 - 1, z1 + 1)
+    if buttons:
+        ui["button"] = None
+        for bx in buttons:
+            b = cyl_z(bx, 21, 7.6, z0 - 3, z1 + 0.7) - cyl_z(bx, 21, 5.5, z1 + 0.2, z1 + 1.3)
+            ui["button"] = b if ui["button"] is None else ui["button"] + b
+    if oled:
+        p -= rounded_rect_z(0, 23, 33, 17, 1.5, z0 - 1, z1 + 1)
+        for k, v in oled_and_leds(0, 23, z0, (), 30):
+            ui[k] = v
+    if leds:
+        for side, xs in (("L", LEDS19_L), ("R", LEDS19_R)):
+            for x, key in zip(xs, ("led_g", "led_a", "led_r")):
+                p -= cyl_z(x, 30, 1.7, z0 - 1, z1 + 1)
+                ui[f"{key}@{side}"] = cyl_z(x, 30, 1.5, z0 - 3, z1 + 0.6)
+    p += box(-216, 0.5, z0 - 4, 216, 2.5, z0) + box(-216, 38.5, z0 - 4, 216, 40.5, z0)
+    lab = None
+    if label:
+        lab = text_z(label, 4.2 if not oled else 3.0, 0, 9 if oled else 25, z1, 0.6)
+    if sublabel:
+        t = text_z(sublabel, 2.6, 0, 15, z1, 0.6)
+        lab = t if lab is None else lab + t
+    return p, lab, ui
+
+
 def rear19_left(conn_x, y_pcb_top):
     """19" left-half rear panel (mirror of his Rear_1 position): XT60 IN/OUT, LAN, vents."""
     z0, z1 = -135.0, -132.0
@@ -556,22 +601,20 @@ def build_19():
     parts = {}
     parts["tray"] = his_step("19in_Single/19in_Single-Tray.stp")
     parts["lid_glass"] = his_step("19in_Single/19in_Single-Lid.stp", y=43)
-    # his PDU half (right): front, rear, internal wall, PSU, simplified PDU board
-    parts["panel_his"] = his_stl("19in_Single/19in_Single-Front_1.stl", x=-1.9)
+    # his PDU half (right): rear, internal wall, PSU, simplified PDU board (front is our one-piece panel)
     parts["panel_his@rear"] = his_stl("19in_Single/19in_Single-Rear_1.stl", x=-3.0, z=-135)
     parts["his_internal"] = import_stl(str(HERE / "his_mods" / "19in_Single-Internal_UPS.stl")).moved(Location((-4, 0, -122)))
-    parts["psu"] = his_psu(82.0, -102.0)
+    parts["psu"] = his_psu(82.0, -104.0)
     parts["pdu_pcb"] = box(12, 8, -118, 78, 9.6, 30)
     # UPS half (left): same core as the 10" unit
     core, ext, conn = build_core(dx=-114.0, dz=-19.5, pack_dz=13.0)
     parts.update(core)
-    fans = [fan40(fx, 21, 111.0, 131.0) for fx in FANS19L_X]
-    parts["fan_frame"], parts["fan_hub"] = fans[0][0] + fans[1][0], fans[0][1] + fans[1][1]
-    parts["panel"], parts["label"] = front19_left()
+    fans = [fan40(fx, 21, *FAN19_Z) for fx in FANS19_X]
+    parts["fan_frame"] = fans[0][0] + fans[1][0] + fans[2][0] + fans[3][0]
+    parts["fan_hub"] = fans[0][1] + fans[1][1] + fans[2][1] + fans[3][1]
+    parts["panel"], parts["label"], ui = front19_full(label="HOMELAB PDU + BATTERY BACKUP")
+    parts.update(ui)
     parts["panel@rear"], parts["label@rear"] = rear19_left(conn[:3], conn[3])
-    for k, v in oled_and_leds(-165, 23, 135.0, (-137, -129, -121), 30):
-        parts[k] = v
-    parts["button"] = cyl_z(-200, 21, 7.6, 132.0, 138.7) - cyl_z(-200, 21, 5.5, 138.2, 139.3)
     # DC-output board in the free front area of his PDU half; jacks on our left rear panel
     for k, v in dc_out_board(6.0, 34.0, 76.0, 106.0).items():
         parts[k] = v
@@ -617,7 +660,7 @@ def main():
 
     p19, ext19 = build_19()
     print("19in pack extents:", {k: round(v, 1) for k, v in ext19.items()})
-    export_step(p19["panel"], str(STEP / "19in_UPS-Front_Left.step"))
+    export_step(p19["panel"], str(STEP / "19in_Front_Symmetric_UPS.step"))
     export_step(p19["panel@rear"], str(STEP / "19in_UPS-Rear_Left.step"))
     
     write_scene("ups19_internal", p19, width=1800, height=1000, view=[-0.55, 1.1, 1.0], fov=24, dist=0.9)

@@ -133,9 +133,9 @@ def build_shelf(dy=0.0, lid=True):
     p["breaker_lever"] = box(165, 14, -138, 175, 26, -135)
     p["plug"] = box(29 - 10.5, 14.0, -132, 29 + 10.5, 25.0, -114)        # XT90 socket body
     p["gx12"] = Pos(57, 19.5, -132) * Cylinder(6, 18, align=(Align.CENTER, Align.CENTER, Align.MIN))
-    p["panel@frontR"], p["label"] = shelf_front_right()
-    p["panel_his"] = mod_stl("19in_Single-Front_2_Fans.stl", x=-241.1, y=-1)
-    shelf_fans = [fan40(fx, 21, 121.0, 131.0) for fx in SHELF_FANS_X]          # 4 x 40x10 mm
+    p["panel@frontR"], p["label"], _ = U.front19_full(buttons=(), oled=False, leds=False, label="BATTERY PACK",
+                                                    sublabel="6S5P LiFePO4  19.2V  576Wh")
+    shelf_fans = [fan40(fx, 21, 121.0, 131.0) for fx in U.FANS19_X]            # 4 x 40x10 mm, symmetric
     p["fan_frame"] = merge(*[f[0] for f in shelf_fans])
     p["fan_hub"] = merge(*[f[1] for f in shelf_fans])
     left, right, labs = shelf_rear()
@@ -159,16 +159,16 @@ def build_pdu_ups(dy=0.0, lid=True):
     p["tray"] = his_step("19in_Dual/19in_Dual-Tray.stp")
     if lid:
         p["lid"] = his_step("19in_Dual/19in_Dual-Lid.stp", y=43)
-    p["panel_his"] = his_stl("19in_Dual/19in_Dual-Front_2.stl", x=-241.1, y=-1)
     p["panel_his@rearL"] = his_stl("19in_Dual/19in_Dual-Rear_2.stl", x=-219.4, y=-1, z=-135)
     p["his_internal"] = mod_stl("19in_Dual-Divider_UPS.stl", x=-2, z=-122)
-    p["panel@front"] = mod_stl("19in_Dual-Front_1_UPS.stl", x=-1.9, y=-1)
+    p["panel@front"], p["label@front"], ui = U.front19_full(label="HOMELAB PDU + UPS")
+    p.update(ui)
     p["panel@rear"] = mod_stl("19in_Dual-Rear_1_UPS.stl", x=-3.0, y=-1, z=-135)
     # left half: his PDU assembly (PSU A + board with 5 PD modules) - simplified
     p["psu"] = merge(his_psu(-141.0, -102.0), his_psu(82.0, -102.0))       # PSU A, PSU B
     p["pdu_pcb"] = box(-214, 8, -118, -146, 9.6, 20)
     p["pd_module"] = merge(*[box(-212 + i * 13.5, 9.6, -120, -201 + i * 13.5, 20, -96) for i in range(5)])
-    top_fans = [fan40(fx, 21, 114.0, 134.0) for fx in TOP_FANS_X]           # his 4 x 40x20 mm
+    top_fans = [fan40(fx, 21, *U.FAN19_Z) for fx in U.FANS19_X]            # 4 x 40x20 mm, symmetric
     p["fan_frame"] = merge(*[f[0] for f in top_fans])
     p["fan_hub"] = merge(*[f[1] for f in top_fans])
     # right half: our UPS board where his second PDU board would be
@@ -177,10 +177,6 @@ def build_pdu_ups(dy=0.0, lid=True):
     p["plug"] = box(29 - 10.5, 14.0, -132, 29 + 10.5, 25.0, -114)          # XT90 socket body
     p["gx12"] = Pos(57, 19.5, -132) * Cylinder(6, 18, align=(Align.CENTER, Align.CENTER, Align.MIN))
     p["comp_metal@rj45"] = box(73, 12.7, -132, 89, 26.3, -110)
-    for k, v in oled_and_leds(114.1, 22, 135.0, (194.1, 202.1, 210.1), 29):
-        p[k] = v
-    p["button"] = merge(cyl_z(28.5, 21, 7.6, 132.0, 138.7) - cyl_z(28.5, 21, 5.5, 138.2, 139.3),
-                        cyl_z(-191.0, 21, 7.6, 132.0, 138.7) - cyl_z(-191.0, 21, 5.5, 138.2, 139.3))
     # DC-output board in front of the UPS board; 6 jacks in his rear (Rear_1 local x 104/116/128)
     for k, v in U.dc_out_board(8.0, 30.0, 78.0, 104.0).items():
         p[k] = v
@@ -282,7 +278,7 @@ def main():
         sc.add(k.replace("@", "_"), v, style=k.split("@")[0])
     sc.write(width=1800, height=1000, view=[0.5, 1.15, 1.0], fov=24, dist=0.88)
 
-    export_step(shelf["panel@frontR"], str(U.STEP / "19in_Battery-Front_Right.step"))
+    export_step(shelf["panel@frontR"], str(U.STEP / "19in_Battery-Front_Symmetric.step"))
     l, r, _ = shelf_rear()
     export_step(l, str(U.STEP / "19in_Battery-Rear_Left.step"))
     export_step(r, str(U.STEP / "19in_Battery-Rear_Right.step"))
