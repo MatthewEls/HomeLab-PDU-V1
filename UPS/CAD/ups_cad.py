@@ -314,7 +314,11 @@ FANS10_X = (-47.5, 47.5)  # 10": his fan positions (symmetric), shared by the PD
 LEDS10_X = (-97.0, -89.0, -81.0)
 BTN10_X = -89.0           # his button position
 USBC10_X = 89.0           # USB-C service port, mirror of the button
-CTRL10_X, CTRL10_Y = 67.0, 33.0   # UPS rear: GX12-4 control link to the smart PDU board
+CTRL10_X, CTRL10_Y = 30.0, 31.0   # UPS rear: GX12-4 control link to the smart PDU board (RS-485)
+BANK10_GX_X = 10.0                 # GX12-7 battery-bank bus (CAN) - IN at y 10 / OUT at y 31 on banks
+EXP10_XT90_X = 76.0                # XT90 battery expansion (UPS: y 31; banks: IN y 10, OUT y 31)
+BANK_IN_Y, BANK_OUT_Y = 10.0, 31.0
+FAN10_Z = (104.5, 114.5)           # 10 mm fans (NF-A4x10) so the pack can sit 10 mm forward
 FANS19L_X = (-90.0, -38.0)  # 19" Single UPS half
 JACKS19S_X = (-105.0, -93.0, -81.0)   # 19" Single: DC jacks on our left rear panel
 JACK_Y = (11.0, 30.0)
@@ -344,6 +348,13 @@ def front10():
     return p, lab
 
 
+def xt90_cut_local(cx, cy, z0, z1):
+    c = rounded_rect_z(cx, cy, 21.5, 11.5, 2.0, z0, z1)
+    for s_ in (-1, 1):
+        c += cyl_z(cx + s_ * 15.0, cy, 1.65, z0, z1)
+    return c
+
+
 def rear10(conn_x, y_pcb_top):
     """10" UPS rear panel – fits inside the tray like his rear (214 wide), our connector set."""
     z0, z1 = -115.2, -112.2
@@ -352,13 +363,15 @@ def rear10(conn_x, y_pcb_top):
     for x in (xa, xb):
         p -= rounded_rect_z(x, y_pcb_top + 4.1, 16.4, 9.0, 1.5, z0 - 1, z1 + 1)
     p -= rounded_rect_z(xc, y_pcb_top + 6.25, 16.6, 13.6, 0.8, z0 - 1, z1 + 1)
-    vents = hex_field(-100, 36, 6, 36, 4.2, 2.0, z0 - 1, z1 + 1)          # battery bay
-    vents += hex_field(82, 103, 27, 39, 3.2, 1.6, z0 - 1, z1 + 1)       # exhaust above connectors
+    vents = hex_field(-100, -4, 6, 36, 4.2, 2.0, z0 - 1, z1 + 1)          # battery bay
     vents += cyl_z(CTRL10_X, CTRL10_Y, 6.1, z0 - 1, z1 + 1)               # GX12-4 CTRL (RS-485 to the PDU)
+    vents += cyl_z(BANK10_GX_X, BANK_OUT_Y, 6.1, z0 - 1, z1 + 1)          # GX12-7 BANK bus (CAN)
+    vents += xt90_cut_local(EXP10_XT90_X, BANK_OUT_Y, z0 - 1, z1 + 1)     # XT90 battery expansion
     p -= vents
     p += box(-105.8, -1, z1, -102.8, 42, z1 + 8) + box(102.8, -1, z1, 105.8, 42, z1 + 8)
     labs = None
-    for s, x, y in (("24V IN", xa, 23.2), ("24V OUT", xb, 23.2), ("LAN", xc, 23.2), ("CTRL", CTRL10_X - 14, 33.0)):
+    for s, x, y in (("24V IN", xa, 23.2), ("24V OUT", xb, 23.2), ("LAN", xc, 23.2), ("CTRL", CTRL10_X, 22.0),
+                    ("BANK", BANK10_GX_X, 22.0), ("BATTERY EXP", EXP10_XT90_X, 39.6)):
         t = text_rear(s, 2.8, x, y, z0, 0.5)
         if t is not None:
             labs = t if labs is None else labs + t
@@ -595,9 +608,9 @@ def build_ups10():
     parts = {}
     parts["tray"] = his_step("10in_Single/Metal_Tray.STEP")
     parts["lid"] = his_step("10in_Single/Metal_Lid.STEP", y=43)
-    core, ext, conn = build_core()
+    core, ext, conn = build_core(pack_dz=10.0)        # pack forward: room for expansion connectors behind it
     parts.update(core)
-    fans = [fan40(fx, 21, 94.5, 114.5) for fx in FANS10_X]
+    fans = [fan40(fx, 21, *FAN10_Z) for fx in FANS10_X]
     parts["fan_frame"], parts["fan_hub"] = fans[0][0] + fans[1][0], fans[0][1] + fans[1][1]
     parts["panel"], parts["label"] = front10()
     parts["panel@rear"], parts["label@rear"] = rear10(conn[:3], conn[3])
@@ -606,7 +619,9 @@ def build_ups10():
     parts["button"] = latch_button(BTN10_X, BTN_Y, 118.2)
     parts["comp_black@usbc"] = box(USBC10_X - 4.5, BTN_Y - 1.6, 101, USBC10_X + 4.5, BTN_Y + 1.6, 115.2)
     parts["comp_metal@usbc"] = box(USBC10_X - 6.5, BTN_Y - 4.5, 99, USBC10_X + 6.5, BTN_Y + 4.5, 113.2)
-    parts["gx12@ctrl"] = Pos(CTRL10_X, CTRL10_Y, -112.2) * Cylinder(6, 15, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    parts["gx12@ctrl"] = (Pos(CTRL10_X, CTRL10_Y, -112.2) * Cylinder(6, 15, align=(Align.CENTER, Align.CENTER, Align.MIN))
+                          + Pos(BANK10_GX_X, BANK_OUT_Y, -112.2) * Cylinder(6, 15, align=(Align.CENTER, Align.CENTER, Align.MIN)))
+    parts["comp_xt60@exp"] = box(EXP10_XT90_X - 10.5, BANK_OUT_Y - 5.5, -112.2, EXP10_XT90_X + 10.5, BANK_OUT_Y + 5.5, -94)
     return parts, ext, conn
 
 

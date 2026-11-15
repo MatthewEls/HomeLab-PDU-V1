@@ -102,16 +102,19 @@ def shelf_front_right():
 
 
 def shelf_rear(xt90_x=29.0, gx12_x=57.0, vents=(80, 140)):
-    """Shelf rear, full width inside the walls (two printable halves split at X=-3)."""
+    """Shelf / battery-bank rear (two halves split at X=-3). Daisy chain: BAT IN + BUS IN at y 10
+    (from the unit above), BAT OUT + BUS OUT at y 31 (to the next bank below)."""
     z0, z1 = -135.0, -132.0
     left = box(-219.4, -1, z0, -3.0, 42, z1) - hex_field(-212, -10, 5, 37, 4.2, 2.0, z0 - 1, z1 + 1)
     right = box(-3.0, -1, z0, 219.4, 42, z1)
     from his_panel_mods import xt90_cut
-    right -= xt90_cut(xt90_x, 19.5, z0 - 1, z1 + 1)
-    right -= cyl_z(gx12_x, 19.5, 6.1, z0 - 1, z1 + 1)
+    for y in (U.BANK_IN_Y, U.BANK_OUT_Y):
+        right -= xt90_cut(xt90_x, y, z0 - 1, z1 + 1)
+        right -= cyl_z(gx12_x, y, 6.1, z0 - 1, z1 + 1)
     right -= rounded_rect_z(170.0, 19.5, 30.0, 22.0, 1.5, z0 - 1, z1 + 1)      # DC breaker
     right -= hex_field(vents[0], vents[1], 5, 37, 4.2, 2.0, z0 - 1, z1 + 1)
-    labs = merge(text_rear("BATTERY", 2.8, xt90_x, 36.0, z0, 0.5), text_rear("BMS", 2.8, gx12_x, 36.0, z0, 0.5),
+    labs = merge(text_rear("BAT OUT", 2.2, xt90_x, 39.8, z0, 0.5), text_rear("BAT IN", 2.2, xt90_x, 1.6, z0, 0.5),
+                 text_rear("BUS OUT", 2.2, gx12_x, 39.8, z0, 0.5), text_rear("BUS IN", 2.2, gx12_x, 1.6, z0, 0.5),
                  text_rear("BREAKER 40A", 2.8, 170.0, 36.0, z0, 0.5))
     return left, right, labs
 
@@ -131,8 +134,10 @@ def build_shelf(dy=0.0, lid=True, xt90_x=29.0, gx12_x=57.0, vents=(80, 140)):
     p["busbar"] = box(155, 14, 26, 185, 15.5, 42)
     p["breaker"] = box(156, 9, -132, 184, 31, -102)
     p["breaker_lever"] = box(165, 14, -138, 175, 26, -135)
-    p["plug"] = box(xt90_x - 10.5, 14.0, -132, xt90_x + 10.5, 25.0, -114)        # XT90 socket body
-    p["gx12"] = Pos(gx12_x, 19.5, -132) * Cylinder(6, 18, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    p["plug"] = merge(*[box(xt90_x - 10.5, y - 5.5, -132, xt90_x + 10.5, y + 5.5, -114)       # XT90 IN / OUT
+                        for y in (U.BANK_IN_Y, U.BANK_OUT_Y)])
+    p["gx12"] = merge(*[Pos(gx12_x, y, -132) * Cylinder(6, 18, align=(Align.CENTER, Align.CENTER, Align.MIN))
+                        for y in (U.BANK_IN_Y, U.BANK_OUT_Y)])
     # shelf: one button (BMS master on/off) under the left LEDs (state of charge); right LEDs = BMS status
     p["panel@frontR"], p["label"], ui = U.front19_full(usbc=False, oled=False, label="BATTERY PACK",
                                                      sublabel="6S5P LiFePO4  19.2V  576Wh")

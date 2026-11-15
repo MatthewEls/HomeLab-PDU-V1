@@ -134,6 +134,61 @@ Top view, front at the bottom of the page:
 
 ---
 
+## 0C. Expansion battery banks (both versions), daisy-chained
+
+![10in chain](renders/10in_Chain-Front-Straight.png)
+![19in chain, rear](renders/19in_Chain-Rear.png)
+
+**Add capacity by stacking battery banks under the UPS, one cable pair per bank.**
+
+| | 10" bank (1U, his 10" shell) | 19" bank (1U, = the battery shelf) |
+|---|---|---|
+| Cells | 6S2P, 12 × 32700 (230Wh) | 6S5P, 30 × 32700 (576Wh) |
+| Front | his grid: fans ±47.5 (10mm thick), LEDs above the button (BMS on/off), "BATTERY BANK" | symmetric 19" front, 4 fans, button + LEDs |
+| Rear | XT90 **BAT IN** / **BAT OUT**, GX12-7 **BUS IN** / **BUS OUT** | same, plus a 40A breaker |
+| Plugs into | the UPS unit's **BATTERY EXP** + **BANK** ports, or the bank above | the main unit's **BATTERY** + **BMS** ports, or the bank above |
+
+**The chain is identical on every unit.** IN sits at the bottom (y 10) and OUT at the top (y 31), at the
+same X, so every chain cable runs straight down.
+
+**Each bank carries its own protection and a small bank board.** Two LiFePO4 packs at different charge
+levels must never be connected directly: the equalising current can exceed 100A.
+- **BMS + fuse** per bank.
+- **Discharge through an ideal diode** to the shared battery bus. Banks can only supply the bus, never
+  each other, and the fullest bank naturally supplies first.
+- **Charge through a current-limited switch** (≈ 5A). A full and an empty bank equalise slowly; the
+  firmware watches the switch temperature and pauses if needed.
+- **ESP32-C3 + CAN** on each bank board:
+  - it reads its own BMS and reports to the UPS controller over the CAN bank bus;
+  - it takes its ID from its position in the chain;
+  - the last bank (nothing on BUS OUT) switches its own bus termination on.
+- **Each bank powers its own fans and electronics** from its own cells.
+
+**The UPS controller:**
+- shows total capacity and runtime across all banks;
+- can enable or disable each bank;
+- spreads the charging current over the banks within the PSU headroom (charging is still paused
+  first when a PSU is lost).
+
+**Runtime** *(est., usable ≈ 85% of nominal)*:
+
+| Setup | Energy | 150W load | Network only (50W) |
+|---|---|---|---|
+| 10" UPS alone | 230Wh | ≈ 1h20 | ≈ 3h50 |
+| 10" UPS + 2 banks | 690Wh | ≈ 3h55 | ≈ 11h40 |
+| 19" main + 1 shelf | 576Wh | ≈ 3h15 | ≈ 9h40 |
+| 19" main + 3 shelves | 1.7kWh | ≈ 9h50 | ≈ 29h |
+
+- **Firmware limit:** 8 banks per chain (CAN IDs). In practice it's limited by rack space and cable
+  rating.
+- **Pass-through busbars and XT90s** are rated 40A. Backup current at 350W + 100W DC is ≈ 27A at a
+  near-empty 6S pack.
+- **10" UPS unit change:** its two fans are now 10mm thick (NF-A4x10), so its pack sits 10mm further
+  forward. That leaves room behind the pack for the GX12 BANK and CTRL sockets; the XT90 expansion port
+  sits above the 24V XT60s.
+
+---
+
 ## 1. Requirements
 
 | # | Requirement | Target |
@@ -621,7 +676,9 @@ here; next step is the offline JLC parts database).
 | USB-A 5V | 5V / 12A buck from 24V (e.g. TI TPS566242 class, or 2 × 6A) + TPS2553 USB power switch per port + TPS2514 charge-detect | 5 × USB-A, 2.4A each | |
 | Mains | IEC C14 inlet with fuse holder (T6.3A) and switch; 2 × T3.15A inline fuses, one per PSU | Single input, split internally to both PSUs | |
 | Barrel jacks | 5.5 × 2.1mm panel jack, M8 (DC-099 style) | Identical for all 6 ports; stickers mark the voltage | Check the current rating ≥ 5A |
-| Fans | Noctua NF-A4x20 PWM (units), NF-A4x10 PWM (battery shelf) | Cooling requirement R13 | |
+| Fans | Noctua NF-A4x20 PWM (19" units), NF-A4x10 PWM (10" UPS, 10" banks, 19" battery shelf) | Cooling requirement R13 | |
+| Bank board (each bank) | Ideal diode (LM74700 + FET, discharge), current-limited charge switch (~5A), ESP32-C3-MINI-1, CAN transceiver (e.g. TCAN1042), auto-termination | Daisy-chained expansion banks | One per bank |
+| Bank connectors | XT90 panel IN/OUT, GX12-7 IN/OUT (CAN H/L, GND, chain-ID, wake, 2 spare) | | |
 
 ---
 
