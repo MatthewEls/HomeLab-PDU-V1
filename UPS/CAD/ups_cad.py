@@ -269,25 +269,31 @@ def wire(points, r=2.6):
 
 # ---------------------------------------------------------------- panels (our new parts)
 EAR10 = 118.25          # 10" rack hole half-spacing (236.5 mm)
+FANS10_X = (18.0, 76.0)  # 10" UPS: fan over the battery bay, fan over the electronics
+LEDS10_X = (-36.0, -28.0, -20.0)
+FANS19L_X = (-90.0, -38.0)  # 19" Single UPS half
 EAR19 = 232.55          # 19" rack hole half-spacing (465.1 mm)
 HOLES_1U = (6.35 - 1, 38.1 - 1)   # EIA 1U hole heights, minus 1 mm because Y=0 is the floor top
 
 
 def front10():
-    """10" UPS front panel – his 10" front outline (254 x 44 x 3, Z 115.2..118.2) with UPS features."""
+    """10" UPS front panel – his 10" front outline (254 x 44 x 3, Z 115.2..118.2) with UPS features.
+
+    Two 40 mm fan grilles (his ring style): one over the battery bay, one over the electronics.
+    """
     z0, z1 = 115.2, 118.2
     p = rounded_rect_z(0, 21, 254, 44, 3, z0, z1)
     for sx in (-1, 1):
         for hy in HOLES_1U:
             p -= slot_z(sx * EAR10, hy, 8, 5, z0 - 1, z1 + 1)
-    p -= fan_grille(76, 21, z0 - 1, z1 + 1)                      # over the electronics column
-    p -= rounded_rect_z(-52, 23, 33, 17, 1.5, z0 - 1, z1 + 1)    # 1.3" OLED window
-    for i, x in enumerate((-24, -16, -8)):
-        p -= cyl_z(x, 30, 1.7, z0 - 1, z1 + 1)                   # status LEDs (OL / OB / FAULT)
+    for fx in FANS10_X:
+        p -= fan_grille(fx, 21, z0 - 1, z1 + 1)
+    p -= rounded_rect_z(-60, 23, 33, 17, 1.5, z0 - 1, z1 + 1)    # 1.3" OLED window
+    for x in LEDS10_X:
+        p -= cyl_z(x, 32, 1.7, z0 - 1, z1 + 1)                   # status LEDs (OL / OB / FAULT)
     p -= cyl_z(-97, 21, 8, z0 - 1, z1 + 1)                       # button, same spot as his
-    # inner stiffening lip like his panels
     p += box(-105, 0.5, z0 - 6, 105, 2.5, z0) + box(-105, 38.5, z0 - 6, 105, 40.5, z0)
-    lab = text_z("BATTERY BACKUP", 4.2, 12, 9, z1, 0.6)
+    lab = text_z("BATTERY BACKUP", 3.2, -27, 9.5, z1, 0.6)
     return p, lab
 
 
@@ -311,8 +317,8 @@ def rear10(conn_x, y_pcb_top):
     return p, labs
 
 
-def front19_left(fan_cx):
-    """19" left-half front panel (replaces his blank 19in_Single-Front_2): ears + UPS features."""
+def front19_left(fans_x=FANS19L_X):
+    """19" left-half front panel (replaces his blank 19in_Single-Front_2): ears + UPS features, 2 fans."""
     z0, z1 = 135.0, 138.0
     p = rounded_rect_z(-119.6, 21, 243.0, 44, 3, z0, z1)      # X -241.1 .. 1.9, like his Front_2
     for hy in (HOLES_1U[0], 22.225 - 1, HOLES_1U[1]):
@@ -321,9 +327,10 @@ def front19_left(fan_cx):
     p -= rounded_rect_z(-165, 23, 33, 17, 1.5, z0 - 1, z1 + 1)  # OLED
     for x in (-137, -129, -121):
         p -= cyl_z(x, 30, 1.7, z0 - 1, z1 + 1)
-    p -= fan_grille(fan_cx, 21, z0 - 1, z1 + 1)
+    for fx in fans_x:
+        p -= fan_grille(fx, 21, z0 - 1, z1 + 1)
     p += box(-216, 0.5, z0 - 4, -6, 2.5, z0) + box(-216, 38.5, z0 - 4, -6, 40.5, z0)
-    lab = text_z("BATTERY BACKUP", 4.2, -88, 9, z1, 0.6)
+    lab = text_z("BATTERY BACKUP", 3.2, -133, 9.5, z1, 0.6)
     return p, lab
 
 
@@ -444,7 +451,7 @@ def build_core(dx=0.0, dz=0.0):
     connectors on the rear edge), then shifted by (dx, dz).
     """
     parts = {}
-    pk, ext = pack(-105.0, -104.0, cols=2, rows=6)            # 6S2P, 12 cells
+    pk, ext = pack(-105.0, -106.0, cols=2, rows=6)            # 6S2P, 12 cells (front at Z 94: room for 20 mm fans)
     parts.update(pk)
     px0, px1 = ext["x1"] + 3.0, 104.5                         # electronics column
     board = main_pcb(px0, -110.5, px1, 22.0)
@@ -470,10 +477,11 @@ def build_ups10():
     parts["lid"] = his_step("10in_Single/Metal_Lid.STEP", y=43)
     core, ext, conn = build_core()
     parts.update(core)
-    parts["fan_frame"], parts["fan_hub"] = fan40(76, 21, 91.5, 111.5)
+    fans = [fan40(fx, 21, 94.5, 114.5) for fx in FANS10_X]
+    parts["fan_frame"], parts["fan_hub"] = fans[0][0] + fans[1][0], fans[0][1] + fans[1][1]
     parts["panel"], parts["label"] = front10()
     parts["panel@rear"], parts["label@rear"] = rear10(conn[:3], conn[3])
-    for k, v in oled_and_leds(-52, 23, 115.2, (-24, -16, -8), 30):
+    for k, v in oled_and_leds(-60, 23, 115.2, LEDS10_X, 32):
         parts[k] = v
     parts["button"] = cyl_z(-97, 21, 7.6, 112.0, 118.9) - cyl_z(-97, 21, 5.5, 118.4, 119.5)
     return parts, ext, conn
@@ -503,9 +511,9 @@ def build_19():
     # UPS half (left): same core as the 10" unit
     core, ext, conn = build_core(dx=-114.0, dz=-19.5)
     parts.update(core)
-    fan_cx = 76 - 114.0
-    parts["fan_frame"], parts["fan_hub"] = fan40(fan_cx, 21, 111.0, 131.0)
-    parts["panel"], parts["label"] = front19_left(fan_cx)
+    fans = [fan40(fx, 21, 111.0, 131.0) for fx in FANS19L_X]
+    parts["fan_frame"], parts["fan_hub"] = fans[0][0] + fans[1][0], fans[0][1] + fans[1][1]
+    parts["panel"], parts["label"] = front19_left()
     parts["panel@rear"], parts["label@rear"] = rear19_left(conn[:3], conn[3])
     for k, v in oled_and_leds(-165, 23, 135.0, (-137, -129, -121), 30):
         parts[k] = v

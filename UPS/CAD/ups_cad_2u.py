@@ -26,6 +26,8 @@ from ups_cad import (CELL_D, CELL_L, CELL_Y, EAR19, HOLES_1U, PITCH, WALL, box, 
 HERE = Path(__file__).resolve().parent
 MODS = HERE / "his_mods"
 U1 = 44.45
+SHELF_FANS_X = (-170.0, -95.0, 30.0, 160.0)
+TOP_FANS_X = (-149.5, -60.5, 70.0, 159.0)      # behind his four front grilles (19in_Dual)
 
 U.COL.update({
     "cable": dict(color="#151515", rough=0.55, noedges=True),
@@ -91,10 +93,11 @@ def shelf_front_right():
     p = rounded_rect_z(120.1, 21, 244.0, 44, 3, z0, z1)
     for hy in (HOLES_1U[0], 22.225 - 1, HOLES_1U[1]):
         p -= slot_z(EAR19, hy, 8, 5, z0 - 1, z1 + 1)
-    p -= hex_field(8, 120, 6, 37, 4.2, 2.0, z0 - 1, z1 + 1)
+    for fx in (30.0, 160.0):
+        p -= U.fan_grille(fx, 21, z0 - 1, z1 + 1)
     p += box(4, 0.5, z0 - 4, 216, 2.5, z0) + box(4, 38.5, z0 - 4, 216, 40.5, z0)
-    lab = merge(text_z("BATTERY PACK", 5.0, 172, 26, z1, 0.6),
-                text_z("6S5P LiFePO4  19.2V  576Wh", 3.0, 172, 14, z1, 0.6))
+    lab = merge(text_z("BATTERY PACK", 4.6, 95, 25, z1, 0.6),
+                text_z("6S5P LiFePO4 19.2V 576Wh", 2.6, 95, 15, z1, 0.6))
     return p, lab
 
 
@@ -131,7 +134,10 @@ def build_shelf(dy=0.0, lid=True):
     p["plug"] = box(29 - 10.5, 14.0, -132, 29 + 10.5, 25.0, -114)        # XT90 socket body
     p["gx12"] = Pos(57, 19.5, -132) * Cylinder(6, 18, align=(Align.CENTER, Align.CENTER, Align.MIN))
     p["panel@frontR"], p["label"] = shelf_front_right()
-    p["panel_his"] = his_stl("19in_Single/19in_Single-Front_2.stl", x=-241.1, y=-1)
+    p["panel_his"] = mod_stl("19in_Single-Front_2_Fans.stl", x=-241.1, y=-1)
+    shelf_fans = [fan40(fx, 21, 121.0, 131.0) for fx in SHELF_FANS_X]          # 4 x 40x10 mm
+    p["fan_frame"] = merge(*[f[0] for f in shelf_fans])
+    p["fan_hub"] = merge(*[f[1] for f in shelf_fans])
     left, right, labs = shelf_rear()
     p["panel@rearL"], p["panel@rearR"], p["label@rear"] = left, right, labs
     # main leads: pack (+/-) at its right edge -> BMS -> fuse -> breaker -> XT90 (behind the pack)
@@ -162,6 +168,9 @@ def build_pdu_ups(dy=0.0, lid=True):
     p["psu"] = merge(his_psu(-141.0, -102.0), his_psu(82.0, -102.0))       # PSU A, PSU B
     p["pdu_pcb"] = box(-214, 8, -118, -146, 9.6, 20)
     p["pd_module"] = merge(*[box(-212 + i * 13.5, 9.6, -120, -201 + i * 13.5, 20, -96) for i in range(5)])
+    top_fans = [fan40(fx, 21, 114.0, 134.0) for fx in TOP_FANS_X]           # his 4 x 40x20 mm
+    p["fan_frame"] = merge(*[f[0] for f in top_fans])
+    p["fan_hub"] = merge(*[f[1] for f in top_fans])
     # right half: our UPS board where his second PDU board would be
     board = main_pcb(6.0, -110.5, 63.0, 22.0, connectors=False)
     p.update(board)

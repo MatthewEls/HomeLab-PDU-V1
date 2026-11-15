@@ -262,7 +262,7 @@ BMS (front). One cell holder and one PCB serve both.
 | Contents | **Left half:** his PDU assembly unchanged (PSU A + board, 5 USB-C outputs). **Right half:** PSU B + our UPS board where his second PDU board would sit | 6S5P LiFePO4 (30 × 32700, 10 across × 3 deep), BMS, MIDI fuse, 40A DC breaker. **No converter electronics** |
 | Front | his left front unchanged; his right front with an OLED window + 3 LEDs added (his button becomes the UPS button) | his blank left front; new right half with vents and label |
 | Rear | his left rear unchanged (IEC A + USB-C window); his right rear with the USB-C window replaced by XT90 BATTERY, GX12 BMS, RJ45 LAN (IEC B kept) | XT90 BATTERY, GX12 BMS, breaker, vents |
-| Links | XT90 battery cable + GX12 BMS cable (UART + NTC) between the two units at the rear | |
+| Links | XT90 battery cable + GX12 7-pin cable (BMS UART, NTC, shelf fans) between the two units at the rear | |
 
 **Redundancy:** both HRP-300s feed one 24V bus, each through its own ideal diode (LM74700 + FET) on
 the UPS board. Each has its own IEC inlet, so they can sit on different mains feeds. One HRP-300
@@ -317,18 +317,29 @@ loop plug (PSU OUT → 24V IN) restores the original behaviour.
 |---|---|---|
 | Regulated 24V bus (PSU OUT / 24V IN / 24V OUT) | **XT60** | 30A rating, cheap, matches 15A bus |
 | Raw battery (6S, 17–22V, up to ~25A) | **XT90** | Different size from XT60, so a battery can never be plugged into a 24V bus port |
-| BMS data (UART + NTC) | **GX12 4-pin** | Locking, can't be confused with power |
+| BMS data + shelf fans | **GX12 7-pin** | UART, NTC, fan 12V/PWM/tach; locking, can't be confused with power |
 | Network | RJ45 | |
 
 All panel cut-outs are nominal (see `CAD/his_panel_mods.py`). Check them against the actual
 connectors before printing.
 
-### 5.6 Thermal
+### 5.6 Cooling (fan count is a requirement)
 
-- Backup at 350W is about 21A through the FETs and inductor, so expect roughly 15–20W of converter
-  loss *(est.)*. The 40mm fan runs only on battery or when the board is hot, and exhausts through
-  the rear vents.
-- The pack's thermistor (NTC) feeds both the BQ25822 TS pin and the BMS.
+| Unit | Fans | Position | Part (proposed) |
+|---|---|---|---|
+| 10" UPS unit | **2** × 40 × 20mm | front: one over the battery bay, one over the electronics column | Noctua NF-A4x20 PWM (same family as his) |
+| 19" Single + UPS half | **4** total: his 2 + our 2 | our half: one over the pack, one over the electronics | NF-A4x20 PWM |
+| 19" 2U top (PDU-UPS) | **4**: his four front grilles | behind his `19in_Dual` fronts | NF-A4x20 (his parts list) |
+| 19" 2U battery shelf | **4** × 40 × 10mm | front; his blank left front gets 2 grilles (`19in_Single-Front_2_Fans.stl`), our right front has 2 | NF-A4x10 PWM (only 10mm depth is free in front of the pack) |
+
+- **Airflow:** front intake to rear exhaust, as in his design.
+- **Fan control:** 12V fans driven by the UPS controller from a 24V → 12V buck, PWM by temperature
+  (pack NTC, board sensor, BMS temperatures). They run at minimum when idle and full on battery or
+  when charging hot.
+- **Shelf fans:** powered over the BMS link. The GX12 becomes **7-pin**: UART TX/RX, GND, NTC,
+  +12V fan, PWM, tach.
+- **Converter heat:** backup at 350W is ≈ 21A through the BQ25822 FETs and inductor, so expect
+  roughly 15–20W of loss *(est.)*.
 
 ### 5.7 CAD files
 

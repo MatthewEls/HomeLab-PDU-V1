@@ -26,7 +26,7 @@ except ImportError:  # build123d venv + user-site trimesh/manifold3d
 from build123d import Align, Plane, Pos, Rot, Text, export_stl, extrude
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ups_cad import FONT, box, cyl_z, rounded_rect_z  # noqa: E402
+from ups_cad import FONT, box, cyl_z, fan_grille, rounded_rect_z  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 HIS = HERE.parent.parent / "ASSEMBLY" / "CAD"
@@ -135,7 +135,15 @@ def divider_19in_dual_notch():
                   [box(-1.0, 0.0, 6.0, 5.0, 16.0, 20.0)], [])
 
 
+def front_19in_single_blank_fans():
+    """His blank 19in_Single-Front_2 for the battery shelf: two 40 mm fan grilles (his ring style).
+    Plate local z 135..138; world X = local - 241.1, so grilles land at world X -170 and -95."""
+    return modify("19in_Single/19in_Single-Front_2.stl", "19in_Single-Front_2_Fans.stl", [],
+                  [fan_grille(71.1, 22.0, 134.0, 139.0), fan_grille(146.1, 22.0, 134.0, 139.0)], [])
+
+
 def main():
+    front_19in_single_blank_fans()
     divider_19in_dual_notch()
     rear_10in_single()
     rear_19in_single()
