@@ -102,16 +102,21 @@ def front_2u():
             p -= fan_grille(sx * cx, TOP_Y, z0 - 1, z1 + 1)
             p -= fan_grille(sx * cx, BOT_Y, z0 - 1, z1 + 1)
     p -= rounded_rect_z(0, SCREEN_Y, SCREEN_W, SCREEN_H, 2.0, z0 - 1, z1 + 1)
+    ui, btn = {}, None
     bx = -205.0
-    p -= cyl_z(bx, 30.0, 8, z0 - 1, z1 + 1)                                  # one button
-    for i in range(3):
-        p -= cyl_z(bx + (i - 1) * 8, 50.0, 1.7, z0 - 1, z1 + 1)               # its LEDs, above it
-    p -= rounded_rect_z(205.0, 30.0, 9.4, 3.6, 1.6, z0 - 1, z1 + 1)          # USB-C service
-    lab = U2.merge(text_z("HOMELAB PDU + UPS", 3.2, 0, 8.5, z1, 0.6), text_z("SERVICE", 2.2, 205.0, 36.5, z1, 0.5))
-    ui = {"button": U.latch_button(bx, 30.0, z1),
-          "comp_black@usbc": box(205 - 4.5, 28.4, z0 - 14, 205 + 4.5, 31.6, z0)}
-    for i, k in enumerate(("led_g", "led_a", "led_r")):
-        ui[k] = cyl_z(bx + (i - 1) * 8, 50.0, 1.5, z0 - 3, z1 + 0.6)
+    for by, key in ((TOP_Y, "S"), (BOT_Y + 1.0, "B")):    # top: system (PDU + UPS) | bottom: battery (BMS)
+        p -= cyl_z(bx, by, 8, z0 - 1, z1 + 1)
+        b = U.latch_button(bx, by, z1)
+        btn = b if btn is None else btn + b
+        for i, k in enumerate(("led_g", "led_a", "led_r")):
+            p -= cyl_z(bx + (i - 1) * 8, by + 14.0, 1.7, z0 - 1, z1 + 1)  # its LEDs, directly above it
+            ui[f"{k}@{key}"] = cyl_z(bx + (i - 1) * 8, by + 14.0, 1.5, z0 - 3, z1 + 0.6)
+    ui["button"] = btn
+    p -= rounded_rect_z(205.0, SCREEN_Y, 9.4, 3.6, 1.6, z0 - 1, z1 + 1)      # USB-C service, right end
+    ui["comp_black@usbc"] = box(205 - 4.5, SCREEN_Y - 1.6, z0 - 14, 205 + 4.5, SCREEN_Y + 1.6, z0)
+    lab = U2.merge(text_z("HOMELAB PDU + UPS", 3.2, 0, 76.5, z1, 0.6),
+                   text_z("SYSTEM", 2.2, bx, TOP_Y + 19.5, z1, 0.5), text_z("BATTERY", 2.2, bx, BOT_Y + 20.5, z1, 0.5),
+                   text_z("SERVICE", 2.2, 205.0, SCREEN_Y + 6, z1, 0.5))
     return p, lab, ui
 
 
