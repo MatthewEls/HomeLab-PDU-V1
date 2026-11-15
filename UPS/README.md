@@ -25,6 +25,10 @@ This is a derivative of the HomeLab PDU and is released under the same licence, 
 | R8 | PDU compatibility | No changes to the PDU's PCB. It only sees a normal 24V supply |
 | R9 | Monitoring | Battery %, runtime, load watts, voltages, temperatures, available over the network |
 | R10 | Safety | Cell-level battery protection, fusing, thermal cut-off, no charging out of temperature range |
+| R11 | DC outputs (19" versions only) | 6 identical 5.5 × 2.1mm barrel jacks: 2 × 12V, 2 × 53.5V (48V jumper), 2 × AUX set in the UI (5–22V); **100W total**; voltage stickers |
+| R12 | Remote control | An ESP controls every output (each USB-C port, each DC jack), battery backup on/off, and the whole system |
+| R13 | Cooling | 10" units: 2 fans. 19" units: 4 fans |
+| R14 | Build (Matthew's version) | All enclosure parts, **including front and rear panels**, in bent sheet metal, powder coated. No printed panels |
 
 ### What the PDU expects (from the repo)
 
@@ -228,6 +232,32 @@ suits shallow 10" cabinets, so we keep those.
 | HRP-300 PSU | 214.5 × 41 × 137 |
 | PDU board (edge cuts) | 141.8 × 168.3 |
 
+### 5.0 Two build tracks
+
+| | Upstream-compatible | **Matthew's build** |
+|---|---|---|
+| Shell | his sheet-metal trays and lids | the same trays and lids (bent, powder coated) |
+| Front / rear panels | his **printed** panels, edited (`CAD/his_mods/*.stl`) | **bent sheet metal, powder coated**, same outlines and cut-outs, laser cut |
+| Internal brackets (divider, internal wall) | printed | sheet metal |
+| Cell holders | printed or off-the-shelf 32700 holders | off-the-shelf 32700 holders (plastic, internal only) |
+
+**Sheet-metal panel rules for Matthew's build** (to apply when the panels are converted to flat patterns):
+- **Material:**
+  - Fronts with rack ears: 1.5mm mild steel (or 2mm aluminium).
+  - Rears and brackets: 1.2mm, which is his tray thickness.
+  - Bend radius equal to the thickness; K-factor from the bending shop.
+- **Panel shape:** each panel gets a 90° return flange top and bottom (≈ 10mm) for stiffness, and is
+  fixed to the tray with PEM nuts.
+- **Edge distances:** keep cut-outs ≥ 2.5 × thickness from a bend line, and holes ≥ 1 × thickness
+  from an edge.
+- **Powder coat:** adds ≈ 60–100µm per side, so open cut-outs by +0.2mm and connector screw holes to
+  the next clearance size.
+- **Masking:** mask PEM threads, and a **protective-earth stud** on every panel and tray. Mains PE
+  must bond to bare metal.
+- **Fan grilles:** laser-cut ring pattern (his style) or a standard 40mm round-hole pattern. Labels
+  are stickers or laser-etched.
+- **Output:** a DXF flat pattern and STEP per part.
+
 ### 5.1 One core, two enclosures
 
 Both versions use the **same UPS core**: a 6S2P pack (cells lying along the width, 2 across × 6
@@ -353,6 +383,67 @@ connectors before printing.
 
 ---
 
+## 5A. DC outputs (19" versions)
+
+For networking gear: TP-Link Omada ER605 V2 (12V / 1A), TL-SG108PE V5 (53.5V / 1.31A, 64W PoE budget).
+The OC200 takes PoE from the SG108PE (or 5V USB), so it needs no barrel jack.
+
+| Port | Voltage | Source | Limit |
+|---|---|---|---|
+| DC1, DC2 | 12V fixed | buck from the 24V bus (TI LMR33630, 3A) | 1.5A per port |
+| DC3, DC4 | 53.5V fixed (jumper: 48V) | boost from the 24V bus (TI LM5155 + external FET) | 1.4A per port |
+| AUX1, AUX2 | 5–22V, set in the web UI (20mV steps) | TI TPS55288 each (I²C buck-boost, current limit up to 6.35A) | set per port |
+
+- **Total power** for all six is capped at **100W** by firmware. If it's exceeded, the AUX ports shed first.
+- **Per-port switch and protection:** each port has a TPS1663 eFuse (60V, 6A) for on/off,
+  current limit, overvoltage cut-off and current monitoring.
+- **Jacks are identical** 5.5 × 2.1mm (centre positive), as requested. Voltage is shown by **stickers**
+  (`stickers/dc_port_stickers.svg`, colour per voltage) plus the OLED and web UI.
+- **AUX safeguards:** AUX ports start **off** at power-up. The ESP sets the voltage, measures it back,
+  and only switches the port on if the reading matches the configured value.
+- **Feed:** the board takes power from the 24V bus **before** the PC output switch, so the network
+  can stay up after the PCs shut down. On battery, the DC ports stay on until a separate, lower
+  threshold (default 15%); each port's on-battery policy is configurable.
+- **Location:**
+  - 2U top unit: the DC board sits in front of the UPS board, with the jacks in a 2 × 3 grid in the
+    right-hand rear panel.
+  - 19" Single: the DC board sits in the free front area of his PDU half, with its harness running
+    through a notch in his internal wall (`his_mods/19in_Single-Internal_UPS.stl`) to the jacks on the
+    UPS-half rear panel. The pack moves 13mm forward to clear them.
+- **Runtime for the network alone** *(est.)*: ~50W of network load lasts ≈ 3h40 on the 6S2P core and ≈ 9h
+  on the 2U shelf.
+
+## 5B. Remote control (ESP)
+
+The ESP32-S3 on the UPS board is the system controller. It's reachable over Ethernet (web UI, REST,
+MQTT with Home Assistant discovery, NUT) and Wi-Fi as a fallback.
+
+| Function | How it's switched | Measured |
+|---|---|---|
+| Each of the 5 USB-C ports | **New "smart" PDU board** (drop-in for his PCB, see below): one TPS1663 eFuse per port, replacing his single Q1 switch | per-port current and power |
+| All USB-C ports (whole PDU) | LM5069 hot-swap on the UPS output | bus current and power (INA228) |
+| Each DC jack | TPS1663 eFuse per port on the DC board | per-port current |
+| Battery backup on/off | BQ25822 `EN_REV` (backup) and `CE` (charging) over I²C; BMS charge/discharge FETs over the BMS UART | battery V/I, SoC, cell voltages, temperatures |
+| Whole system | Soft power-off: all outputs off, charger and backup off, fans idle. The ESP stays alive on standby so it can be switched back on remotely. The front button does the same locally | — |
+| Fans | PWM per fan group | tach |
+
+- **Hard off:** removing mains is the IEC switch(es); for the battery, it's the shelf breaker or BMS
+  shutdown. Whether the HRP-300 can be switched off remotely is still to be checked; if it can't,
+  the PSU stays powered while the system is soft-off.
+- **Default state after a power cut:** "restore last state" (configurable per output).
+
+### Smart PDU board (replacement for his PCB)
+
+Switching each USB-C port needs a switch per port. His board has one P-FET (Q1) for all five, so the
+plan is a **drop-in replacement board**:
+- Same outline (141.8 × 168.3mm from his edge cuts), mounting holes and J1/J2/J3–J12 positions, so
+  it fits every variant and his PD modules and harnesses.
+- Five TPS1663 eFuses with current monitoring.
+- A 4-pin link (RS-485 + 24V/GND) to the UPS controller.
+- Used without a UPS, it also answers his issue #31 (remote control and monitoring).
+
+---
+
 ## 6. Component shortlist (first pass)
 
 LCSC/JLC stock and prices are **still to be checked** (LCSC search is blocked by bot protection from
@@ -373,6 +464,12 @@ here; next step is the offline JLC parts database).
 | Cells | LiFePO4 32700 6Ah, 3C | Common, cheap, safe chemistry | Buy matched cells from a reputable seller |
 | Fuses | Pack fuse ≈ 30A (ANL/MIDI or blade); PSU side 20A | | |
 | Bus connectors | Molex Mini-Fit Jr (matches the PDU harness) or XT60 | | |
+| DC out: 12V | TI LMR33630 buck (36V in, 3A) | 2 × 12V jacks | |
+| DC out: 53.5V | TI LM5155 boost controller + 100V FET | 2 × 53.5V jacks (48V by jumper) | ≈ 80W rating |
+| DC out: AUX | TI TPS55288 (2.7–36V in, 0.8–22V out over I²C) | 2 configurable jacks | One per port |
+| Port switches | TI TPS1663 eFuse (60V, 6A, current monitor) | 6 DC ports + 5 USB-C ports (smart PDU board) | |
+| Barrel jacks | 5.5 × 2.1mm panel jack, M8 (DC-099 style) | Identical for all 6 ports; stickers mark the voltage | Check the current rating ≥ 5A |
+| Fans | Noctua NF-A4x20 PWM (units), NF-A4x10 PWM (battery shelf) | Cooling requirement R13 | |
 
 ---
 
@@ -398,6 +495,6 @@ here; next step is the offline JLC parts database).
 4. **Schematic** in KiCad; ERC; BOM checked against JLC stock.
 5. **Bench test of a TI EVM**, if one exists, plus XPM52C tests (Q1) before committing to a PCB.
 6. **PCB layout:** 4-layer, 2oz outer layers; DRC; JLC production files.
-7. **Enclosures** in build123d: concept done (§5); next is the PDU rear-panel variant and printable details.
+7. **Enclosures** in build123d: concept done (§5). Next: convert all panels to **sheet-metal flat patterns** (DXF + STEP) for Matthew's build.
 8. **Firmware:** ESP32 NUT server, policy engine, web UI, BMS and BQ25822 drivers.
 9. **Build, test, document.**

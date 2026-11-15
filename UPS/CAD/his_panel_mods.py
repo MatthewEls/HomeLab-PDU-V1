@@ -12,6 +12,7 @@ Connector cut-outs are nominal and MUST be checked against the actual parts befo
   XT90 panel socket (XT90E-M style)  21.5 x 11.5 body + 2 x M3 at 30 mm    (verify)
   GX12 4-pin aviation socket         12.2 mm round
   RJ45 bulkhead coupler              16.6 x 13.6 + 2 x M3 at 22 mm          (verify)
+  DC barrel jack 5.5 x 2.1 (DC-099)  8.2 mm round (M8 thread)               (verify)
 """
 import sys
 import tempfile
@@ -113,6 +114,7 @@ def rear_19in_dual_ups_half():
     z0, z1 = -1.0, 5.5
     patch = box(11.0, 8.0, 0.0, 99.5, 33.0, 4.8)
     cuts = [xt90_cut(32.0, 20.5, z0, z1), cyl_z(60.0, 20.5, 6.1, z0, z1), rj45_cut(84.0, 20.5, z0, z1)]
+    cuts += [cyl_z(x, y, 4.1, z0, z1) for x in (104.0, 116.0, 128.0) for y in (12.0, 31.0)]   # 6 x DC jacks
     adds = [text_on("BATTERY", 2.8, 32.0, 37.0, 0.0, -1), text_on("BMS", 2.8, 60.0, 37.0, 0.0, -1),
             text_on("LAN", 2.8, 84.0, 37.0, 0.0, -1)]
     return modify("19in_Dual/19in_Dual-Rear_1.stl", "19in_Dual-Rear_1_UPS.stl", [patch], cuts, adds)
@@ -142,7 +144,15 @@ def front_19in_single_blank_fans():
                   [fan_grille(71.1, 22.0, 134.0, 139.0), fan_grille(146.1, 22.0, 134.0, 139.0)], [])
 
 
+def internal_19in_single_notch():
+    """His 19in_Single-Internal wall with a 16 x 18 mm harness notch near the front (DC-output
+    harness from his half to the jacks on the UPS half). Local X 0..8, Y 0..41, Z 0..246.8."""
+    return modify("19in_Single/19in_Single-Internal.STL", "19in_Single-Internal_UPS.stl", [],
+                  [box(-1.0, 22.0, 200.0, 9.0, 42.0, 216.0)], [])
+
+
 def main():
+    internal_19in_single_notch()
     front_19in_single_blank_fans()
     divider_19in_dual_notch()
     rear_10in_single()

@@ -217,6 +217,47 @@ def main_pcb(x0, z0, x1, z1, along="z", connectors=True, rj45_u=None):
     return parts
 
 
+JACK_D = 8.2          # 5.5 x 2.1 mm panel barrel jack, M8 thread (DC-099 style) - verify part
+
+
+def dc_out_board(x0, z0, x1, z1):
+    """DC-output board (~70 x 74 mm): 53.5V boost (LM5155 + FET), 12V buck (LMR33630),
+    2 x AUX buck-boost (TPS55288, I2C 0.8-22V), 6 x eFuse (TPS1663), harness header.
+    Representative blocks only. Returns dict of part-name -> shape."""
+    board, yt = pcb_block(x0, z0, x1, z1)
+    p = {"pcb@dc": board}
+    mag = [fillet(box(x0 + 4, yt, z0 + 6, x0 + 26, yt + 12, z0 + 28).edges().filter_by(Axis.Y), 2),   # boost L
+           box(x0 + 32, yt, z0 + 6, x0 + 42, yt + 5, z0 + 16),                                       # 12V L
+           box(x0 + 48, yt, z0 + 6, x0 + 55, yt + 5, z0 + 13), box(x0 + 48, yt, z0 + 18, x0 + 55, yt + 5, z0 + 25)]
+    caps = [Pos(x0 + 10 + i * 12, yt, z0 + 40) * Rot(-90, 0, 0) * Cylinder(5, 12.5, align=(Align.CENTER, Align.CENTER, Align.MIN))
+            for i in range(2)]
+    blk = [box(x0 + 30, yt, z0 + 22, x0 + 35, yt + 1.1, z0 + 28), box(x0 + 30, yt, z0 + 30, x0 + 36, yt + 2.3, z0 + 34)]
+    blk += [box(x0 + 40 + (i % 3) * 9, yt, z0 + 34 + (i // 3) * 8, x0 + 44 + (i % 3) * 9, yt + 1.0, z0 + 37 + (i // 3) * 8)
+            for i in range(6)]                                                                    # 6 x eFuse
+    blk += [box(x0 + 36, yt, z0 + 18, x0 + 39, yt + 0.9, z0 + 21), box(x0 + 57, yt, z0 + 16, x0 + 60, yt + 0.9, z0 + 19)]
+    hdr = box(x0 + 8, yt, z1 - 10, x1 - 8, yt + 9, z1 - 3)                                         # harness header
+    for k, v in (("comp_inductor@dc", mag), ("comp_cap@dc", caps), ("comp_black@dc", blk)):
+        acc = None
+        for sh in v:
+            acc = sh if acc is None else acc + sh
+        p[k] = acc
+    p["bms_hdr@dc"] = hdr
+    return p
+
+
+def barrel_jacks(xs, ys, z_panel_inner, z_panel_outer, inward=True):
+    """Panel barrel jack bodies (behind the panel) + nuts (outside). Panel faces -Z (rear)."""
+    bodies = nuts = None
+    for x in xs:
+        for y in ys:
+            b = cyl_z(x, y, 4.0, z_panel_inner, z_panel_inner + 12) + box(x - 2, y - 6, z_panel_inner + 4, x + 2, y + 6, z_panel_inner + 13)
+            n = Pos(x, y, z_panel_outer - 2.5) * Cylinder(5.6, 2.5, align=(Align.CENTER, Align.CENTER, Align.MIN))
+            n -= cyl_z(x, y, 3.2, z_panel_outer - 3, z_panel_outer + 1)
+            bodies = b if bodies is None else bodies + b
+            nuts = n if nuts is None else nuts + n
+    return bodies, nuts
+
+
 def bms_block(x0, z0, x1, z1):
     """Off-the-shelf smart BMS (JK-style): board + aluminium heatsink + balance header."""
     board = box(x0, 3, z0, x1, 4.6, z1)
@@ -272,6 +313,8 @@ EAR10 = 118.25          # 10" rack hole half-spacing (236.5 mm)
 FANS10_X = (18.0, 76.0)  # 10" UPS: fan over the battery bay, fan over the electronics
 LEDS10_X = (-36.0, -28.0, -20.0)
 FANS19L_X = (-90.0, -38.0)  # 19" Single UPS half
+JACKS19S_X = (-105.0, -93.0, -81.0)   # 19" Single: DC jacks on our left rear panel
+JACK_Y = (11.0, 30.0)
 EAR19 = 232.55          # 19" rack hole half-spacing (465.1 mm)
 HOLES_1U = (6.35 - 1, 38.1 - 1)   # EIA 1U hole heights, minus 1 mm because Y=0 is the floor top
 
@@ -342,7 +385,10 @@ def rear19_left(conn_x, y_pcb_top):
     for x in (xa, xb):
         p -= rounded_rect_z(x, y_pcb_top + 4.1, 16.4, 9.0, 1.5, z0 - 1, z1 + 1)
     p -= rounded_rect_z(xc, y_pcb_top + 6.25, 16.6, 13.6, 0.8, z0 - 1, z1 + 1)
-    p -= hex_field(-212, -72, 6, 36, 4.2, 2.0, z0 - 1, z1 + 1)
+    p -= hex_field(-212, -114, 6, 36, 4.2, 2.0, z0 - 1, z1 + 1)
+    for x in JACKS19S_X:
+        for y in JACK_Y:
+            p -= cyl_z(x, y, JACK_D / 2, z0 - 1, z1 + 1)
     p -= hex_field(-66, -8, 27, 39, 3.6, 1.8, z0 - 1, z1 + 1)
     labs = None
     for t_, x in (("24V IN", xa), ("24V OUT", xb), ("LAN", xc)):
@@ -444,7 +490,7 @@ def oled_and_leds(cx, cy, z_face, led_xs, led_y):
     return out
 
 
-def build_core(dx=0.0, dz=0.0):
+def build_core(dx=0.0, dz=0.0, pack_dz=0.0):
     """The UPS core shared by both form factors: 6S2P pack, main board, BMS and wiring.
 
     Laid out in the 10" frame (pack on the left, 57 mm electronics column on the right, board
@@ -463,6 +509,14 @@ def build_core(dx=0.0, dz=0.0):
     parts["wire_black"] = (wire([(ext["x1"] - 16, yt, ext["z1"] - 3), (px0 + 2, yt + 1.5, ext["z1"] - 1),
                                  (px0 + 20, 12, 85)])
                            + wire([(px0 + 30, 11, 28), (px0 + 30, 12, 24), (px0 + 26, 9, 18)], r=2.2))
+    if pack_dz:     # move only the pack (and its leads' start) forward, e.g. to clear rear jacks
+        for k in ("cells", "cell_caps", "holder", "nickel"):
+            parts[k] = parts[k].moved(Location((0, 0, pack_dz)))
+        parts["wire_red"] = wire([(ext["x1"] - 6, yt, ext["z1"] - 4 + pack_dz), (px0 + 4, yt, 86), (px0 + 9, 12, 84)])
+        parts["wire_black"] = (wire([(ext["x1"] - 16, yt, ext["z1"] - 3 + pack_dz), (px0 + 2, yt + 1.5, 88),
+                                     (px0 + 20, 12, 85)])
+                               + wire([(px0 + 30, 11, 28), (px0 + 30, 12, 24), (px0 + 26, 9, 18)], r=2.2))
+        ext = {**ext, "z0": ext["z0"] + pack_dz, "z1": ext["z1"] + pack_dz}
     if dx or dz:
         parts = {k: v.moved(Location((dx, 0, dz))) for k, v in parts.items()}
     ext = {**ext, "x0": ext["x0"] + dx, "x1": ext["x1"] + dx, "z0": ext["z0"] + dz, "z1": ext["z1"] + dz}
@@ -505,11 +559,11 @@ def build_19():
     # his PDU half (right): front, rear, internal wall, PSU, simplified PDU board
     parts["panel_his"] = his_stl("19in_Single/19in_Single-Front_1.stl", x=-1.9)
     parts["panel_his@rear"] = his_stl("19in_Single/19in_Single-Rear_1.stl", x=-3.0, z=-135)
-    parts["his_internal"] = his_stl("19in_Single/19in_Single-Internal.STL", x=-4, z=-122)
+    parts["his_internal"] = import_stl(str(HERE / "his_mods" / "19in_Single-Internal_UPS.stl")).moved(Location((-4, 0, -122)))
     parts["psu"] = his_psu(82.0, -102.0)
     parts["pdu_pcb"] = box(12, 8, -118, 78, 9.6, 30)
     # UPS half (left): same core as the 10" unit
-    core, ext, conn = build_core(dx=-114.0, dz=-19.5)
+    core, ext, conn = build_core(dx=-114.0, dz=-19.5, pack_dz=13.0)
     parts.update(core)
     fans = [fan40(fx, 21, 111.0, 131.0) for fx in FANS19L_X]
     parts["fan_frame"], parts["fan_hub"] = fans[0][0] + fans[1][0], fans[0][1] + fans[1][1]
@@ -518,6 +572,13 @@ def build_19():
     for k, v in oled_and_leds(-165, 23, 135.0, (-137, -129, -121), 30):
         parts[k] = v
     parts["button"] = cyl_z(-200, 21, 7.6, 132.0, 138.7) - cyl_z(-200, 21, 5.5, 138.2, 139.3)
+    # DC-output board in the free front area of his PDU half; jacks on our left rear panel
+    for k, v in dc_out_board(6.0, 34.0, 76.0, 106.0).items():
+        parts[k] = v
+    jb, jn = barrel_jacks(JACKS19S_X, JACK_Y, -132.0, -135.0)
+    parts["comp_black@jacks"], parts["comp_metal@jacknuts"] = jb, jn
+    parts["wire_black@dcharness"] = wire([(40, 15, 99), (10, 30, 92), (-4, 30, 85), (-30, 37, 60), (-66, 37, -40),
+                                          (-90, 36, -110), (-93, 30, -118)], r=3.2)
     # internal 24V links: PSU -> UPS IN, UPS OUT -> PDU board (over the internal wall)
     xa, xb = conn[0], conn[1]
     parts["wire_red@link"] = (wire([(xa, 12, -127), (xa + 10, 37, -126), (40, 37, -126), (95, 20, -104)], r=2.4)

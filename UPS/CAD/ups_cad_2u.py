@@ -181,6 +181,13 @@ def build_pdu_ups(dy=0.0, lid=True):
         p[k] = v
     p["button"] = merge(cyl_z(28.5, 21, 7.6, 132.0, 138.7) - cyl_z(28.5, 21, 5.5, 138.2, 139.3),
                         cyl_z(-191.0, 21, 7.6, 132.0, 138.7) - cyl_z(-191.0, 21, 5.5, 138.2, 139.3))
+    # DC-output board in front of the UPS board; 6 jacks in his rear (Rear_1 local x 104/116/128)
+    for k, v in U.dc_out_board(8.0, 30.0, 78.0, 104.0).items():
+        p[k] = v
+    jb, jn = U.barrel_jacks((101.0, 113.0, 125.0), (11.0, 30.0), -132.0, -135.0)
+    p["comp_black@jacks"], p["comp_metal@jacknuts"] = jb, jn
+    p["wire_black@dcharness"] = wire([(43, 15, 97), (72, 30, 80), (78, 30, 0), (80, 30, -90), (110, 28, -116),
+                                      (113, 22, -120)], r=3.2)
     # IEC inlet + rocker switch (one per PSU) in his rear windows
     iec = None
     sw = None
