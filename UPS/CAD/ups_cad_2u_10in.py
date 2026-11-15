@@ -35,12 +35,13 @@ PANEL_H = 88.1
 FAN_X = 52.0                      # fan columns (moved out from his +-47.5 to clear the screen)
 TOP_Y, BOT_Y = 64.0, 21.0
 BTN_X = 92.0
-SCR_W, SCR_H, SCR_Y = 60.0, 46.0, 43.0      # 2.8" IPS window
+SCR_Y = 43.0                                # 2.8" 240x320 IPS, portrait (locked)
 DEPTH = {"orig": 230.5, "deep": 300.0}
 U.COL.setdefault("pcb_smart", dict(color="#1b5e3a", rough=0.55))
 
 
-def front(zf):
+def front(zf, screen="2.8p"):
+    """screen: "2.8p" (portrait, centred) | "bar-top" | "bar-bottom" (1.9\" IPS bar)."""
     z0, z1 = zf, zf + 3.0
     p = rounded_rect_z(0, PANEL_H / 2 - T, 254.0, PANEL_H, 3, z0, z1)
     for sx in (-1, 1):
@@ -48,7 +49,10 @@ def front(zf):
             p -= slot_z(sx * U.EAR10, -T + hy, 8, 5, z0 - 1, z1 + 1)
         for y in (TOP_Y, BOT_Y):
             p -= fan_grille(sx * FAN_X, y, z0 - 1, z1 + 1)
-    p -= rounded_rect_z(0, SCR_Y, SCR_W, SCR_H, 2.0, z0 - 1, z1 + 1)
+    kind = "2.8p" if screen == "2.8p" else "1.9"
+    sy = SCR_Y if screen == "2.8p" else (TOP_Y if screen == "bar-top" else BOT_Y + 1.0)
+    ww, wh = D.lcd_window(kind)
+    p -= rounded_rect_z(0, sy, ww, wh, 1.0, z0 - 1, z1 + 1)
     ui, btn = {}, None
     bx = -BTN_X
     for by, key in ((TOP_Y, "S"), (BOT_Y + 1.0, "B")):    # top: system | bottom: battery
@@ -61,23 +65,12 @@ def front(zf):
     ui["button"] = btn
     p -= rounded_rect_z(BTN_X, SCR_Y, 9.4, 3.6, 1.6, z0 - 1, z1 + 1)          # USB-C service, right end
     ui["comp_black@usbc"] = box(BTN_X - 4.5, SCR_Y - 1.6, z0 - 14, BTN_X + 4.5, SCR_Y + 1.6, z0)
-    lab = U2.merge(text_z("HOMELAB PDU + UPS", 2.8, 0, 74.5, z1, 0.6),
+    ly = 6.0 if screen == "2.8p" else (BOT_Y + 1.0 if screen == "bar-top" else TOP_Y)
+    lab = U2.merge(text_z("HOMELAB PDU + UPS", 2.4 if screen == "2.8p" else 3.0, 0, ly, z1, 0.6),
                    text_z("SYSTEM", 2.0, bx, TOP_Y + 19.5, z1, 0.5), text_z("BATTERY", 2.0, bx, BOT_Y + 20.5, z1, 0.5),
                    text_z("SERVICE", 2.0, BTN_X, SCR_Y + 6, z1, 0.5))
-    # 2.8" module + sample status screen (scaled from the 19" layout)
-    mod = box(-35, SCR_Y - 25, z0 - 6, 35, SCR_Y + 25, z0 - 0.3)
-    glass = box(-28.8, SCR_Y - 21.6, z0 - 0.5, 28.8, SCR_Y + 21.6, z0 - 0.3)
-    zt = (z0 - 0.4, z0 - 0.25)
-
-    def r(x0, y0, x1, y1):
-        return box(x0, SCR_Y + y0, zt[0], x1, SCR_Y + y1, zt[1])
-    px = U2.merge(r(-25, 7, -2, 17) - r(-24.3, 7.7, -2.7, 16.3), r(-2, 10, -0.5, 14),
-                  r(3, 14.5, 25, 16.5), r(3, 10, 20, 11.8), r(3, 6, 23, 7.8), r(-25, 1, 25, 1.8),
-                  *[r(-25 + i * 2.6, -7, -23.7 + i * 2.6, -7 + 1.5 + (i * 7 % 8)) for i in range(19)])
-    ok = U2.merge(*[r(-23.6 + i * 4.6, 8.5, -20.4 + i * 4.6, 15.5) for i in range(5)],
-                  *[r(-25 + i * 10.4, -17, -18 + i * 10.4, -10) for i in range(4)])
-    warn = r(16.6, -17, 23.6, -10)
-    ui.update({"comp_black@tft": mod, "screen": glass, "screen_px": px, "screen_ok": ok, "screen_warn": warn})
+    for k, v in D.lcd_display(kind, 0, sy, z0).items():
+        ui[k + ("@disp" if "@" not in k else "")] = v
     return p, lab, ui
 
 
@@ -121,7 +114,7 @@ def chassis(zr, zf):
     return floor + walls, lid, shelf, br
 
 
-def build(variant, lid=True):
+def build(variant, lid=True, screen="2.8p"):
     d = DEPTH[variant]
     zr, zf = -d / 2, d / 2
     p = {}
@@ -164,7 +157,7 @@ def build(variant, lid=True):
         wire([(70, 22, zr + 55), (20, 30, zr + 40), (-16, SHELF_Y - 4, zr + 35), (-16, Y2 + 3, zr + 36),
               (-40, Y2 + 9, zr + 50), (-60, Y2 + 10, zr + 60)], r=2.6))
     # front + rear
-    f, lab, ui = front(zf)
+    f, lab, ui = front(zf, screen)
     p["panel@front"], p["label@front"] = f, lab
     p.update(ui)
     r, rl = rear(zr, variant)
@@ -193,6 +186,10 @@ def main():
         C.scene(f"c10_{v}_rear_straight", full, width=1300, height=620, view=[0, 0.08, -1], fov=16, dist=0.66, ground=False)
         C.scene(f"c10_{v}_internal", build(v, lid=False), width=1600, height=1100, view=[-0.45, 1.3, 0.95], fov=24, dist=0.9)
         C.scene(f"c10_{v}_front", full, width=1600, height=1100, view=[-0.6, 0.45, 1.0], fov=24, dist=0.95)
+        if v == "orig":
+            for scr in ("bar-top", "bar-bottom"):
+                C.scene(f"c10_orig_front_straight_{scr}", build(v, screen=scr), width=1300, height=620,
+                        view=[0, 0.08, 1], fov=16, dist=0.66, ground=False)
         f, _, _ = front(DEPTH[v] / 2)
         r, _ = rear(-DEPTH[v] / 2, v)
         export_step(f, str(U.STEP / f"10in_2U_{v}-Front.step"))

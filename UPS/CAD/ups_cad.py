@@ -368,7 +368,7 @@ def front10():
             p -= slot_z(sx * EAR10, hy, 8, 5, z0 - 1, z1 + 1)
     for fx in FANS10_X:
         p -= fan_grille(fx, 21, z0 - 1, z1 + 1)
-    p -= rounded_rect_z(0, 23, 33, 17, 1.5, z0 - 1, z1 + 1)      # 1.3" OLED window, centred
+    p -= rounded_rect_z(0, 23, 43.72, 23.7, 1.0, z0 - 1, z1 + 1) # 1.9" 170x320 IPS bar (locked)
     for x in LEDS10_X:
         p -= cyl_z(x, LED_Y, 1.7, z0 - 1, z1 + 1)                # status LEDs above the button
     p -= cyl_z(BTN10_X, BTN_Y, 8, z0 - 1, z1 + 1)
@@ -465,7 +465,7 @@ def front19_full(button=True, usbc=True, oled=True, leds=True, label=None, subla
         ui["comp_black@usbc"] = box(END19_X - 4.5, BTN_Y - 1.6, z0 - 14, END19_X + 4.5, BTN_Y + 1.6, z0)
         ui["comp_metal@usbc"] = box(END19_X - 6.5, BTN_Y - 4.5, z0 - 16, END19_X + 6.5, BTN_Y + 4.5, z0 - 2)
     if oled:
-        p -= rounded_rect_z(0, 23, 33, 17, 1.5, z0 - 1, z1 + 1)
+        p -= rounded_rect_z(0, 23, 43.72, 23.7, 1.0, z0 - 1, z1 + 1)   # 1.9" IPS bar (locked)
         for k, v in oled_and_leds(0, 23, z0, (), 30):
             ui[k] = v
     if leds:     # one LED group, above the button only
@@ -587,15 +587,10 @@ class Scene:
 
 
 def oled_and_leds(cx, cy, z_face, led_xs, led_y):
-    """Display module behind the OLED window + LED light pipes. Returns list of (key, shape)."""
-    out = [("oled", box(cx - 17.5, cy - 9.5, z_face - 4.5, cx + 17.5, cy + 9.5, z_face - 0.4))]
-    px = None
-    # a little UI: battery outline + 4 bars + 3 text lines
-    bars = [box(cx - 13 + i * 5.2, cy + 1, z_face - 0.5, cx - 9 + i * 5.2, cy + 6, z_face - 0.3) for i in range(4)]
-    lines = [box(cx - 13, cy - 3 - i * 2.6, z_face - 0.5, cx + (8 - i * 6), cy - 2 - i * 2.6, z_face - 0.3) for i in range(3)]
-    for s in bars + lines + [box(cx + 8.5, cy + 2.2, z_face - 0.5, cx + 10, cy + 4.8, z_face - 0.3)]:
-        px = s if px is None else px + s
-    out.append(("oled_px", px))
+    """Front display (1.9" 170x320 IPS bar - no OLED, no burn-in) + LED light pipes.
+    Returns list of (key, shape)."""
+    import detail_parts as D
+    out = [(k + ("@disp" if "@" not in k else ""), v) for k, v in D.lcd_display("1.9", cx, cy, z_face).items()]
     for x, key in zip(led_xs, ("led_g", "led_a", "led_r")):
         out.append((key, cyl_z(x, led_y, 1.5, z_face - 3, z_face + 3.6)))
     return out

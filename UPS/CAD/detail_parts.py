@@ -219,3 +219,69 @@ def hrp450(x0, z_front, y0, fan_cx):
     term = ac + dc
     label = box(x0 + 20, y0 + H - 0.05, zb + 20, x0 + 85, y0 + H + 0.25, zb + 34)
     return {"psu_case": case, "fan_hub": blades, "heatsink": guard, "terminal": term, "screw": screws, "label_white": label}
+
+
+# ---------------------------------------------------------------- IPS LCD front displays (locked)
+LCD = {   # active area (w, h), module outline (w, h, t), window = active + 1 mm
+    "5.0":  dict(aa=(108.0, 64.8), mod=(120.7, 75.8, 3.0), res="800x480 IPS, RGB"),
+    "2.8p": dict(aa=(43.2, 57.6), mod=(50.0, 69.2, 2.45), res="240x320 IPS portrait, SPI"),
+    "1.9":  dict(aa=(42.72, 22.7), mod=(49.72, 25.8, 1.4), res="170x320 IPS bar, SPI"),
+}
+U.COL.update({
+    "lens": dict(color="#9fb3c8", opacity=0.22, metal=0.0, rough=0.05, noedges=True),
+    "pcb_disp": dict(color="#14402a", rough=0.55),
+    "screen": dict(color="#06090c", metal=0.3, rough=0.12),
+    "screen_px": dict(color="#38d6ff", rough=0.4, noedges=True),
+    "screen_ok": dict(color="#29e36a", rough=0.4, noedges=True),
+    "screen_warn": dict(color="#ffb020", rough=0.4, noedges=True),
+})
+
+
+def lcd_window(kind):
+    aw, ah = LCD[kind]["aa"]
+    return aw + 1.0, ah + 1.0
+
+
+def lcd_display(kind, cx, cy, z_face, panel_t=1.5):
+    """Window-side stack behind a front panel whose inner face is at z_face:
+    cover lens (1.5) -> LCD module -> display PCB on 4 x M3 press-in standoffs (PEM-style).
+    Returns {style: shape} including a sample UI drawn in the active area."""
+    aw, ah = LCD[kind]["aa"]
+    mw, mh, mt = LCD[kind]["mod"]
+    z = z_face
+    out = {}
+    out["lens"] = box(cx - mw / 2 + 1, cy - mh / 2 + 1, z - 1.5, cx + mw / 2 - 1, cy + mh / 2 - 1, z)
+    z -= 1.5
+    out["comp_black@lcd"] = box(cx - mw / 2, cy - mh / 2, z - mt, cx + mw / 2, cy + mh / 2, z)
+    out["screen"] = box(cx - aw / 2, cy - ah / 2, z - 0.15, cx + aw / 2, cy + ah / 2, z - 0.05)
+    z -= mt
+    bw, bh = (mw + 4, mh + 4) if kind == "1.9" else (mw + 8, mh + 6)
+    out["pcb_disp"] = box(cx - bw / 2, cy - bh / 2, z - 3.6, cx + bw / 2, cy + bh / 2, z - 2.0)
+    so = None
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            s = cyl_z(cx + sx * (bw / 2 - 3), cy + sy * (bh / 2 - 3), 2.5, z - 3.6, z_face)
+            so = s if so is None else so + s
+    out["screw"] = so
+    # sample UI (dark theme): battery gauge, readouts, history graph, port tiles
+    zt = (z_face - 1.5 - 0.06, z_face - 1.5 + 0.0)
+
+    def r(fx0, fy0, fx1, fy1):          # fractions of the active area
+        return box(cx - aw / 2 + fx0 * aw, cy - ah / 2 + fy0 * ah, zt[0], cx - aw / 2 + fx1 * aw, cy - ah / 2 + fy1 * ah, zt[1])
+    portrait = ah > aw
+    if portrait:
+        px = _merge(r(0.06, 0.80, 0.80, 0.94) - r(0.08, 0.82, 0.78, 0.92), r(0.80, 0.84, 0.86, 0.90),
+                    r(0.06, 0.70, 0.90, 0.73), r(0.06, 0.64, 0.70, 0.67), r(0.06, 0.58, 0.80, 0.61),
+                    *[r(0.06 + i * 0.075, 0.36, 0.11 + i * 0.075, 0.38 + (i * 7 % 9) * 0.017) for i in range(12)])
+        ok = _merge(*[r(0.10 + i * 0.135, 0.835, 0.21 + i * 0.135, 0.885) for i in range(5)],
+                    *[r(0.06 + (i % 3) * 0.31, 0.06 + (i // 3) * 0.14, 0.32 + (i % 3) * 0.31, 0.17 + (i // 3) * 0.14) for i in range(5)])
+        warn = r(0.68, 0.20, 0.94, 0.31)
+    else:
+        px = _merge(r(0.04, 0.68, 0.40, 0.92) - r(0.055, 0.70, 0.385, 0.90), r(0.40, 0.75, 0.43, 0.85),
+                    r(0.50, 0.86, 0.96, 0.90), r(0.50, 0.77, 0.86, 0.81), r(0.50, 0.68, 0.92, 0.72), r(0.04, 0.60, 0.96, 0.61),
+                    *[r(0.04 + i * 0.031, 0.30, 0.055 + i * 0.031, 0.32 + (i * 7 % 9) * 0.028) for i in range(30)])
+        ok = _merge(*[r(0.06 + i * 0.066, 0.71, 0.115 + i * 0.066, 0.89) for i in range(5)],
+                    *[r(0.04 + i * 0.16, 0.06, 0.18 + i * 0.16, 0.22) for i in range(5)])
+        warn = r(0.84, 0.06, 0.96, 0.22)
+    out["screen_px"], out["screen_ok"], out["screen_warn"] = px, ok, warn
+    return out

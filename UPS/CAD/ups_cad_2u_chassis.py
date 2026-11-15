@@ -41,7 +41,7 @@ PSU_W, PSU_L, PSU_H = 105.0, 218.0, 41.0
 PSU_A_X, PSU_B_X = -X_IN, X_IN - PSU_W                 # outer edges
 PSU_Z_FRONT = 112.0                                     # body front (AC + fan end); AC terminals to +12
 PSU_AX = PSU_A_X + PSU_W / 2                             # -166.9
-SCREEN_W, SCREEN_H, SCREEN_Y = 76.0, 51.0, 43.0          # 3.5" IPS window, centred on the 2U panel
+SCREEN_Y = 43.0                                          # 5.0" 800x480 IPS, centred on the 2U panel (locked)
 FAN_COLS = (-PSU_AX, 90.0)                               # |X| of the fan / grille columns: 166.9, 90
 TOP_Y, BOT_Y = 64.0, 21.0                                # centre heights of top / bottom rows
 
@@ -91,7 +91,8 @@ def tft35(cx, cy, z_face):
     return mod, glass, U2.merge(px, lines, graph), bars + ok, warn
 
 
-def front_2u():
+def front_2u(screen="5.0"):
+    """screen: "5.0" (large, centred) | "bar-top" | "bar-bottom" (1.9\" IPS bar in the top/bottom row centre)."""
     z0, z1 = Z_FRONT, Z_FRONT + 3.0
     p = rounded_rect_z(0, PANEL_H / 2 - T_SHEET, 482.6, PANEL_H, 3, z0, z1)
     y_base = -T_SHEET                                     # panel bottom edge
@@ -102,7 +103,10 @@ def front_2u():
         for sx in (-1, 1):
             p -= fan_grille(sx * cx, TOP_Y, z0 - 1, z1 + 1)
             p -= fan_grille(sx * cx, BOT_Y, z0 - 1, z1 + 1)
-    p -= rounded_rect_z(0, SCREEN_Y, SCREEN_W, SCREEN_H, 2.0, z0 - 1, z1 + 1)
+    kind = "5.0" if screen == "5.0" else "1.9"
+    sy = SCREEN_Y if screen == "5.0" else (TOP_Y if screen == "bar-top" else BOT_Y + 1.0)
+    ww, wh = D.lcd_window(kind)
+    p -= rounded_rect_z(0, sy, ww, wh, 1.0, z0 - 1, z1 + 1)
     ui, btn = {}, None
     bx = -205.0
     for by, key in ((TOP_Y, "S"), (BOT_Y + 1.0, "B")):    # top: system (PDU + UPS) | bottom: battery (BMS)
@@ -115,9 +119,11 @@ def front_2u():
     ui["button"] = btn
     p -= rounded_rect_z(205.0, SCREEN_Y, 9.4, 3.6, 1.6, z0 - 1, z1 + 1)      # USB-C service, right end
     ui["comp_black@usbc"] = box(205 - 4.5, SCREEN_Y - 1.6, z0 - 14, 205 + 4.5, SCREEN_Y + 1.6, z0)
-    lab = U2.merge(text_z("HOMELAB PDU + UPS", 3.2, 0, 76.5, z1, 0.6),
+    ly = 4.6 if screen == "5.0" else (BOT_Y + 1.0 if screen == "bar-top" else TOP_Y)
+    lab = U2.merge(text_z("HOMELAB PDU + UPS", 2.8 if screen == "5.0" else 4.0, 0, ly, z1, 0.6),
                    text_z("SYSTEM", 2.2, bx, TOP_Y + 19.5, z1, 0.5), text_z("BATTERY", 2.2, bx, BOT_Y + 20.5, z1, 0.5),
                    text_z("SERVICE", 2.2, 205.0, SCREEN_Y + 6, z1, 0.5))
+    ui["_screen"] = (kind, sy)
     return p, lab, ui
 
 
@@ -193,7 +199,7 @@ def chassis():
     return floor + walls, lid, shelf, br
 
 
-def build(lid=True):
+def build(lid=True, screen="5.0"):
     p = {}
     tray, lid_, shelf, br = chassis()
     p["chassis"], p["shelf"], p["bracket"] = tray, shelf, br
@@ -228,11 +234,12 @@ def build(lid=True):
     p["breaker"] = box(IEC_X - 13, TOP_Y - 15, -153, IEC_X + 13, TOP_Y + 15, -130)
     p["breaker_lever"] = box(ROCKER_X - 13, TOP_Y - 9, -154, ROCKER_X + 13, TOP_Y + 9, -132)
     # front: screen module, button, LEDs, USB-C
-    f, lab, ui = front_2u()
+    f, lab, ui = front_2u(screen)
+    kind, sy = ui.pop("_screen")
     p["panel@front"], p["label@front"] = f, lab
     p.update(ui)
-    mod, glass, px, ok, warn = tft35(0, SCREEN_Y, Z_FRONT)
-    p["comp_black@tft"], p["screen"], p["screen_px"], p["screen_ok"], p["screen_warn"] = mod, glass, px, ok, warn
+    for k, v in D.lcd_display(kind, 0, sy, Z_FRONT).items():
+        p[k + ("@disp" if "@" not in k else "")] = v
     r, rl = rear_2u()
     p["panel@rear"], p["label@rear"] = r, rl
     # wiring (representative): PSU DC ends -> UPS board; mains inlet -> rocker -> PSU AC ends (front)
@@ -278,6 +285,9 @@ def main():
     scene("c2u_rear_straight", full, width=1800, height=620, view=[0, 0.08, -1], fov=16, dist=0.62, ground=False)
     scene("c2u_front", full, width=1800, height=1100, view=[-0.55, 0.45, 1.0], fov=24, dist=0.92)
     scene("c2u_internal", build(lid=False), width=1800, height=1100, view=[0.35, 1.3, 0.95], fov=24, dist=0.9)
+    for scr in ("bar-top", "bar-bottom"):
+        scene(f"c2u_front_straight_{scr}", build(screen=scr), width=1800, height=620, view=[0, 0.08, 1], fov=16,
+              dist=0.62, ground=False)
     f, _, _ = front_2u()
     r, _ = rear_2u()
     export_step(f, str(U.STEP / "19in_2U-Front.step"))

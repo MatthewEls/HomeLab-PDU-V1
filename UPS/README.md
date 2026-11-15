@@ -27,6 +27,25 @@ This is a derivative of the HomeLab PDU and is released under the same licence, 
    PCBs → firmware.
 7. **Purpose:** built for Matthew, with all files handed to ShrikeLab to share (CERN-OHL-S, credit
    kept).
+8. **Front displays: IPS LCD only** (no OLED, because the screen runs 24/7 and OLED burns in).
+   - The backlight dims after a few minutes, sleeps overnight, and wakes on a button press, an alarm
+     or mains loss.
+   - The UI uses a dark theme with a slight periodic pixel shift.
+
+   | Unit | Default screen | Alternatives |
+   |---|---|---|
+   | 19" 2U | **5.0" 800×480 IPS**, landscape, centred | 1.9" bar, top or bottom centre |
+   | 10" 2U | **2.8" 240×320 IPS**, portrait, centred | 1.9" bar, top or bottom centre |
+   | 1U units | **1.9" 170×320 IPS bar** | — |
+
+   **Mounting:**
+   - Window in the sheet-metal front, cut to the active area plus 1mm.
+   - 1.5mm cover lens (acrylic or glass, black border print) bonded inside the window.
+   - The bare panel is bonded with a VHB frame to a front display board, with its FPC in a ZIF socket.
+   - The board sits on **4 × M3 self-clinching standoffs** in the front panel, masked from the
+     powder coat.
+   - The 5" RGB panel gets its own ESP32-S3 (+PSRAM) on the display board, linked to the main
+     controller by UART. The SPI panels run from the main controller.
 
 Real part dimensions and their sources: [`PART_ENVELOPES.md`](PART_ENVELOPES.md).
 

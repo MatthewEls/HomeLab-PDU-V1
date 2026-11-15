@@ -17,10 +17,13 @@ Mechanically significant off-the-shelf parts, with the best dimensions found so 
 | Amass **XT60E-M** | 24V links (10") | ≈ 27.1 × 9.1 × 16.7 | M2.5 or M3 (sources conflict); pitch not found | ⚠️ | retailer listings |
 | **GX12** 4/7-pin panel socket | CTRL, bank bus | M12 thread | **Ø12** hole; depth behind panel not found | ⚠️ | listings |
 | Schurter **4301** C14 inlet (+fuse) | mains inlet | snap-in | cut-out ≈ **27.6 × 31.6** for a 2.0mm panel (variant-specific; pick the variant for 1.5mm steel) | ⚠️ depth not found | DigiKey 4301.2063 |
-| 1.3" OLED **I²C** (SH1106) | front display | PCB 35.6 × 33 × 6.2 | 4 × Ø2.5 at **30.5 × 28** | ✅ (Adafruit board) | adafruit.com |
+| ~~1.3" OLED I²C (SH1106)~~ | **dropped** (OLED burns in on a 24/7 screen) | PCB 35.6 × 33 × 6.2 | 4 × Ø2.5 at **30.5 × 28** | ✅ (Adafruit board) | adafruit.com |
 | 16mm latching button + LED ring | front button | Ø16 hole, M16 × 1 thread | rear depth not found (typ. 30–40, short-body ≈ 20) | ⚠️ | listings |
 | JK BMS **B1A8S10P / B2A8S20P** (4–8S) | bank BMS (off-the-shelf) | **153 × 126–136 × 17.6** | — | ✅ (JK manual) | JK manual |
 | Coolgear **CG-PD140UM-PCBA** | 140W EPR port (ready board) | 12–24V DC in, buck-boost, 28V 5A EPR | size not retrieved | ⚠️ | coolgear.com |
+| **5.0" IPS 800×480** (RGB) | 19" 2U display | Module 120.7 × 75.8 × ~3; active area 108 × 64.8 | Window 109 × 65.8 | ⚠️ several vendors agree; pick the part | Crystalfontz CFAF800480E0-050SN, Focus E50GB |
+| **2.8" IPS 240×320** (SPI) | 10" 2U display, portrait | ≈ 50 × 69.2 × 2.45; active area 43.2 × 57.6 | Window 44.2 × 58.6 | ⚠️ common outline; verify for the chosen part | — |
+| **1.9" IPS 170×320** (SPI, ST7789) | 1U displays, 2U bar option | 49.72 × 25.80 × 1.4; active area 42.72 × 22.70 | Window 43.7 × 23.7 | ✅ (BuyDisplay ER-TFT019-1) | buydisplay.com |
 | LiFePO4 **32700** 6Ah | cells | Ø32.2 × 70.5 (with tab), ≈ 140g | 3C continuous | ⚠️ pick a named cell | vendor datasheets |
 
 ## What this means for the shell
