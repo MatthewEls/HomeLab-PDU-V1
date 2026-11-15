@@ -469,9 +469,14 @@ def his_stl(rel, x=0.0, y=0.0, z=0.0, rot_y=0.0):
     return s.moved(Location((x, y, z)))
 
 
-def his_psu(x0, z0):
-    """HRP-300 model, long axis along Z, placed with min corner at (x0, 0, z0)."""
+def his_psu(x0, z0, terminals="rear"):
+    """HRP-300 model, long axis along Z, placed with min corner at (x0, 0, z0).
+
+    Mean Well: the fan is at the end opposite the terminal block and air flows terminal end -> fan end.
+    terminals="rear" (his layout): fan blows out of the front.  terminals="front": fan exhausts at the rear."""
     s = import_step(str(HIS / "Universal" / "HRP-300.stp")).rotate(Axis.X, -90).rotate(Axis.Y, -90)  # terminals to the rear
+    if terminals == "front":
+        s = s.rotate(Axis.Y, 180)
     b = s.bounding_box()
     return s.moved(Location((x0 - b.min.X, -b.min.Y, z0 - b.min.Z)))
 

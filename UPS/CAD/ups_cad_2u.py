@@ -101,7 +101,7 @@ def shelf_front_right():
     return p, lab
 
 
-def shelf_rear(xt90_x=29.0, gx12_x=57.0):
+def shelf_rear(xt90_x=29.0, gx12_x=57.0, vents=(80, 140)):
     """Shelf rear, full width inside the walls (two printable halves split at X=-3)."""
     z0, z1 = -135.0, -132.0
     left = box(-219.4, -1, z0, -3.0, 42, z1) - hex_field(-212, -10, 5, 37, 4.2, 2.0, z0 - 1, z1 + 1)
@@ -110,13 +110,13 @@ def shelf_rear(xt90_x=29.0, gx12_x=57.0):
     right -= xt90_cut(xt90_x, 19.5, z0 - 1, z1 + 1)
     right -= cyl_z(gx12_x, 19.5, 6.1, z0 - 1, z1 + 1)
     right -= rounded_rect_z(170.0, 19.5, 30.0, 22.0, 1.5, z0 - 1, z1 + 1)      # DC breaker
-    right -= hex_field(80, 140, 5, 37, 4.2, 2.0, z0 - 1, z1 + 1)
+    right -= hex_field(vents[0], vents[1], 5, 37, 4.2, 2.0, z0 - 1, z1 + 1)
     labs = merge(text_rear("BATTERY", 2.8, xt90_x, 36.0, z0, 0.5), text_rear("BMS", 2.8, gx12_x, 36.0, z0, 0.5),
                  text_rear("BREAKER 40A", 2.8, 170.0, 36.0, z0, 0.5))
     return left, right, labs
 
 
-def build_shelf(dy=0.0, lid=True, xt90_x=29.0, gx12_x=57.0):
+def build_shelf(dy=0.0, lid=True, xt90_x=29.0, gx12_x=57.0, vents=(80, 140)):
     p = {}
     p["tray"] = his_step("19in_Single/19in_Single-Tray.stp")
     if lid:
@@ -140,7 +140,7 @@ def build_shelf(dy=0.0, lid=True, xt90_x=29.0, gx12_x=57.0):
     shelf_fans = [fan40(fx, 21, 121.0, 131.0) for fx in U.FANS19_X]            # 4 x 40x10 mm, symmetric
     p["fan_frame"] = merge(*[f[0] for f in shelf_fans])
     p["fan_hub"] = merge(*[f[1] for f in shelf_fans])
-    left, right, labs = shelf_rear(xt90_x, gx12_x)
+    left, right, labs = shelf_rear(xt90_x, gx12_x, vents)
     p["panel@rearL"], p["panel@rearR"], p["label@rear"] = left, right, labs
     # main leads: pack (+/-) at its right edge -> BMS -> fuse -> breaker -> XT90 (behind the pack)
     yt = ext["top"] + 3

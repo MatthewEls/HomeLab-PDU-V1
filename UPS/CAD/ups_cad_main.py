@@ -4,18 +4,19 @@ MAIN VERSION (Matthew's build): 19" 2U = 1U PDU-UPS + 1U battery shelf.
 Top 1U, top view (front at the bottom of the page):
 
     +--------------------------------------------------------------+
-    | ELECTRONICS + ALL OUTPUTS       |  PSU A        |  PSU B       |   rear: outputs | inputs
-    |  output board (5 USB-C, 5 USB-A)|  HRP-300      |  HRP-300     |
-    |  UPS board (BQ25822, LTC4370,   |               |              |
-    |  ESP32-S3), DC board (6 barrels)|               |              |
+    |  PSU A        | ELECTRONICS + CONNECTORS (middle)       |  PSU B       |
+    |  HRP-300      |  output board (5 USB-C, 5 USB-A)        |  HRP-300     |
+    |  (fans in     |  UPS board (BQ25822, LTC4370, ESP32-S3) |  (fans in    |
+    |   front)      |  DC board (6 barrels)                   |   front)     |
     +--------------------------------------------------------------+   front: symmetric, 4 fans
 
 - Two HRP-300-24 PSUs side by side, current-balanced through an LTC4370 diode-OR controller:
   ~600 W usable with both, ~300 W with one (firmware sheds the lowest-priority outputs).
 - Mains: single input. One fused + switched IEC C14 inlet, split internally to both PSUs, each
   PSU behind its own T3.15A fuse so a PSU fault doesn't take the other one down.
-- Rear, seen from behind: INPUTS on the left (AC IN, battery XT90, BMS GX12, LAN),
-  OUTPUTS on the right (5 x USB-C, 5 x USB-A, 6 x barrel).
+- PSUs on the outer edges, each straight behind two front fans with open vents behind it.
+  Rear, symmetric where possible: vents behind both PSUs' outer ends; USB-C behind PSU A's inner end,
+  the mains inlet behind PSU B's inner end; USB-A, DC, LAN, BMS, battery in the middle.
 
 Run after ups_cad.py / his_panel_mods.py / ups_cad_2u.py:
     /opt/eda/bin/python UPS/CAD/ups_cad_main.py
@@ -32,12 +33,21 @@ from ups_cad import box, cyl_z, fan40, hex_field, his_psu, his_step, rounded_rec
 from his_panel_mods import xt90_cut, rj45_cut  # noqa: E402
 
 U1 = 44.45
-PSU_A_X, PSU_B_X = -58.0, 82.0              # PSU min-X; each is 137 wide
-USBC_X0, USBC_PITCH = -205.0, 17.3          # his XPM52C modules, 5 in a row (his 86.6 mm window)
-USBA_COLS = (-110.0, -95.0, -80.0)          # 5 x USB-A: 3 over 2
-BARREL_X = (-66.0, -54.0, -42.0)            # 6 x barrel: 2 rows of 3 (5.5 x 2.1, M8)
-IEC_X = 150.0                               # single IEC inlet (fused + switched) window min-X, 60 x 34.5
-RJ45_X, GX12_X, XT90_X = -18.0, 2.0, 25.0   # inputs side, left of IEC A (seen from the front)
+U.COL["wire_mains"] = dict(color="#7a4a1e", rough=0.5, noedges=True)
+# PSUs on the outer edges (each straight behind a pair of front fans), electronics in the middle
+PSU_A_X, PSU_B_X = -219.0, 82.0             # PSU min-X; each is 137 wide -> A: -219..-82, B: 82..219
+MID = (-79.0, 79.0)                         # electronics zone between the PSUs
+# rear connectors, centred; short ones may sit in the 28 mm gap behind each PSU's inner end
+# Airflow: PSUs mounted terminals-FRONT so their built-in fans exhaust straight out of the rear.
+# Front grilles in front of the PSUs are passive intakes; 2 chassis fans (+-70) cool the middle.
+PSU_FAN_ZONE = (126.0, 175.0)               # |X| range behind each PSU's fan: rear vents only
+USBC_X0, USBC_PITCH = -115.1, 17.3          # 5 x USB-C (his XPM52C modules), window -124..-37
+USBA_COLS = (-30.0, -15.0, 0.0)             # 5 x USB-A: 3 over 2
+BARREL_X = (13.0, 25.0, 37.0)               # 6 x barrel: 2 rows of 3
+RJ45_X, GX12_X, XT90_X = 55.0, 76.0, 103.0
+IEC_CX = 196.0                              # compact fused C14 inlet, PSU B outer end
+SWITCH_CX = -197.0                          # 2-pole mains rocker, PSU A outer end (mirror of the inlet)
+SHELF_VENTS = (125.0, 152.0)
 
 
 def usba_cut(cx, cy, z0, z1):
@@ -59,14 +69,15 @@ def main_rear():
     c += rj45_cut(RJ45_X, 20.5, z0 - 1, z1 + 1)
     c += cyl_z(GX12_X, 20.5, 6.1, z0 - 1, z1 + 1)
     c += xt90_cut(XT90_X, 20.5, z0 - 1, z1 + 1)
-    c += rounded_rect_z(IEC_X + 30, 22.0, 60.0, 34.5, 2.0, z0 - 1, z1 + 1)
-    for sx in (-1, 1):
-        c += cyl_z(IEC_X + 30 + sx * 34, 22.0, 1.65, z0 - 1, z1 + 1)
-    c += hex_field(42, 140, 5, 37, 3.6, 1.8, z0 - 1, z1 + 1)          # PSU exhaust where IEC B was
+    c += rounded_rect_z(IEC_CX, 21.0, 28.0, 31.5, 1.5, z0 - 1, z1 + 1)          # fused C14 snap-in
+    c += rounded_rect_z(SWITCH_CX, 21.0, 30.0, 22.0, 1.5, z0 - 1, z1 + 1)       # mains rocker
+    lo, hi = PSU_FAN_ZONE                                                          # PSU fan exhausts
+    c += hex_field(-hi, -lo, 4, 38, 3.6, 1.6, z0 - 1, z1 + 1)
+    c += hex_field(lo, hi, 4, 38, 3.6, 1.6, z0 - 1, z1 + 1)
     p -= c
     labs = None
-    for t, x in (("USB-C", USBC_X0 + 2 * USBC_PITCH), ("USB-A", -95.0), ("DC", -54.0), ("LAN", RJ45_X),
-                 ("BMS", GX12_X), ("BATTERY", XT90_X), ("AC IN", IEC_X + 30)):
+    for t, x in (("USB-C", USBC_X0 + 2 * USBC_PITCH), ("USB-A", -15.0), ("DC", 25.0), ("LAN", RJ45_X),
+                 ("BMS", GX12_X), ("BATTERY", XT90_X), ("AC IN", IEC_CX), ("POWER", SWITCH_CX)):
         tt = text_rear(t, 2.8, x, 38.5, z0, 0.5)
         labs = tt if labs is None else labs + tt
     return p, labs
@@ -77,57 +88,62 @@ def build_main(dy=0.0, lid=True):
     p["tray"] = his_step("19in_Single/19in_Single-Tray.stp")
     if lid:
         p["lid"] = his_step("19in_Single/19in_Single-Lid.stp", y=43)
-    p["psu"] = his_psu(PSU_A_X, -104.0) + his_psu(PSU_B_X, -104.0)
+    p["psu"] = his_psu(PSU_A_X, -100.0, terminals="front") + his_psu(PSU_B_X, -100.0, terminals="front")
     # front: symmetric, 4 fans, one button with LEDs above, OLED centre, USB-C service right
     p["panel@front"], p["label@front"], ui = U.front19_full(label="HOMELAB PDU + UPS")
     p.update(ui)
-    fans = [fan40(fx, 21, *U.FAN19_Z) for fx in U.FANS19_X]
-    p["fan_frame"] = fans[0][0] + fans[1][0] + fans[2][0] + fans[3][0]
-    p["fan_hub"] = fans[0][1] + fans[1][1] + fans[2][1] + fans[3][1]
+    fans = [fan40(fx, 21, *U.FAN19_Z) for fx in (-70.0, 70.0)]       # chassis fans: middle only
+    p["fan_frame"] = fans[0][0] + fans[1][0]
+    p["fan_hub"] = fans[0][1] + fans[1][1]
     # rear
     p["panel@rear"], p["label@rear"] = main_rear()
-    # output board along the rear of the electronics side: 5 PD modules + 5 USB-A + per-port eFuses
-    p["pcb@out"] = box(-217, 5, -129, -62, 6.6, -70)
-    p["pd_module"] = U2.merge(*[box(USBC_X0 + i * USBC_PITCH - 8, 6.6, -131, USBC_X0 + i * USBC_PITCH + 8, 18, -106)
+    # output board: PD-module carrier behind PSU A's rear end + main strip in the middle zone
+    p["pcb@out"] = box(-126, 5, -131, -79, 6.6, -103) + box(-79, 5, -131, 45, 6.6, -80)
+    p["pd_module"] = U2.merge(*[box(USBC_X0 + i * USBC_PITCH - 8, 6.6, -131, USBC_X0 + i * USBC_PITCH + 8, 18, -108)
                                 for i in range(5)])
-    usba = [box(x - 7, 6.6, -132, x + 7, 21.6, -118) for x in USBA_COLS]
-    usba += [box(x + 7.5 - 7, 6.6, -132, x + 7.5 + 7, 21.6, -118) for x in USBA_COLS[:2]]
     p["comp_metal@usba"] = U2.merge(*[box(x - 6.6, 25.7, -132, x + 6.6, 32.3, -116) for x in USBA_COLS],
                                     *[box(x + 0.9, 9.7, -132, x + 14.1, 16.3, -116) for x in USBA_COLS[:2]])
-    p["comp_black@out"] = U2.merge(*[box(-210 + i * 14, 6.6, -100, -205 + i * 14, 7.7, -94) for i in range(10)],
-                                   box(-140, 6.6, -96, -122, 13, -78))          # 5V/12A buck + eFuses
+    p["comp_black@out"] = U2.merge(*[box(-70 + i * 10, 6.6, -100, -66 + i * 10, 7.7, -95) for i in range(10)],
+                                   box(20, 6.6, -102, 40, 13, -84))            # 5V/12A buck + eFuses
     # UPS board (charger/backup, LTC4370 sharing, LM5069, ESP32-S3, W5500) across the middle
-    for k, v in U.main_pcb(-217.0, -64.0, -62.0, -6.0, along="x", connectors=False).items():
+    for k, v in U.main_pcb(MID[0] + 2, -74.0, MID[1] - 2, -16.0, along="x", connectors=False).items():
         p[k + "@ups"] = v
-    # DC board at the front of the electronics side, barrels on the rear panel
-    for k, v in U.dc_out_board(-140.0, 2.0, -70.0, 76.0).items():
+    # DC board at the front of the middle zone; barrels on the rear panel
+    for k, v in U.dc_out_board(-35.0, 0.0, 35.0, 74.0).items():
         p[k] = v
     jb, jn = U.barrel_jacks(BARREL_X, U.JACK_Y, -132.0, -135.0)
     p["comp_black@jacks"], p["comp_metal@jacknuts"] = jb, jn
     # input-side panel parts: IEC inlets + switches, XT90, GX12, RJ45
-    iec = sw = None
-    x0 = IEC_X        # single inlet; internal split with a T3.15A fuse per PSU
-    iec = box(x0 + 2, 5, -137, x0 + 36, 37, -120) - box(x0 + 7, 11, -138, x0 + 31, 31, -134)
-    sw = box(x0 + 42, 13, -137.5, x0 + 56, 29, -128)
-    p["fuse@psu"] = box(60, 2, -118, 80, 14, -108) + box(95, 2, -118, 115, 14, -108)
-    p["breaker"], p["breaker_lever"] = iec, sw
+    p["breaker"] = box(IEC_CX - 13, 6, -134, IEC_CX + 13, 36, -112)              # fused inlet body
+    p["breaker_lever"] = box(SWITCH_CX - 13, 12, -137, SWITCH_CX + 13, 30, -116)  # rocker
+    p["fuse@psu"] = box(-60, 2, 82, -45, 14, 94) + box(45, 2, 82, 60, 14, 94)    # T3.15A per PSU
     p["plug"] = box(XT90_X - 10.5, 14.0, -132, XT90_X + 10.5, 25.0, -114)
     p["gx12"] = Pos(GX12_X, 20.5, -132) * Cylinder(6, 18, align=(Align.CENTER, Align.CENTER, Align.MIN))
     p["comp_metal@rj45"] = box(RJ45_X - 8, 13.7, -132, RJ45_X + 8, 27.3, -110)
-    # 24V wiring: PSU A + PSU B terminals -> UPS board (LTC4370) ; battery -> UPS board ; bus -> outputs
+    # 24V: PSU terminals (now at the FRONT) -> UPS board (LTC4370); battery -> UPS board
     p["wire_red"] = U2.merge(
-        wire([(10, 12, -108), (-30, 10, -112), (-60, 9, -60), (-80, 9, -40)], r=2.6),
-        wire([(150, 12, -108), (60, 9, -116), (-20, 9, -116), (-60, 10, -50), (-90, 9, -35)], r=2.6),
-        wire([(XT90_X, 20, -114), (0, 14, -100), (-62, 10, -30)], r=2.8),
-        wire([(-120, 9, -64), (-125, 14, -69)], r=2.2), wire([(-100, 9, -6), (-100, 14, 4)], r=2.2))
-    p["wire_black"] = U2.merge(wire([(GX12_X, 20.5, -114), (-20, 12, -95), (-64, 9, -40)], r=1.6))
+        wire([(-90, 14, 108), (-82, 12, 60), (-72, 9, -20), (-68, 9, -30)], r=2.6),
+        wire([(90, 14, 108), (82, 12, 60), (72, 9, -20), (68, 9, -30)], r=2.6),
+        wire([(XT90_X, 20, -114), (80, 30, -100), (60, 12, -70)], r=2.8),
+        wire([(0, 9, -16), (0, 14, -2)], r=2.2))
+    p["wire_black"] = U2.merge(wire([(GX12_X, 20.5, -114), (70, 16, -100), (50, 9, -74)], r=1.6),
+                               wire([(-150, 30, 110), (-100, 37, 100), (-60, 12, -40)], r=1.2),   # DC-OK A
+                               wire([(150, 30, 110), (100, 37, 100), (60, 12, -40)], r=1.2))      # DC-OK B
+    # mains: inlet -> rocker -> per-PSU fuses -> PSU terminals at the front (brown)
+    p["wire_mains"] = U2.merge(
+        wire([(IEC_CX, 20, -112), (175, 30, -104), (120, 32, -104), (0, 32, -104), (-120, 32, -104),
+              (-175, 30, -104), (SWITCH_CX, 20, -116)], r=1.8),
+        wire([(SWITCH_CX + 6, 20, -116), (-150, 30, -104), (-78, 30, -80), (-70, 30, 40), (-52, 12, 82)], r=1.8),
+        wire([(SWITCH_CX + 10, 22, -116), (-140, 28, -106), (-78, 28, -84), (60, 28, 40), (52, 12, 82)], r=1.8),
+        wire([(-52, 12, 94), (-75, 20, 104), (-100, 18, 110)], r=1.8),
+        wire([(52, 12, 94), (75, 20, 104), (100, 18, 110)], r=1.8))
     if dy:
         p = {k: v.moved(Location((0, dy, 0))) for k, v in p.items()}
     return p
 
 
 def main():
-    shelf = U2.build_shelf(xt90_x=XT90_X, gx12_x=GX12_X)
+    shelf = U2.build_shelf(xt90_x=XT90_X, gx12_x=GX12_X, vents=SHELF_VENTS)
     top = build_main(dy=U1)
     allp = {**{"t_" + k: v for k, v in top.items()}, **{"s_" + k: v for k, v in shelf.items()}}
 
@@ -156,7 +172,7 @@ def main():
     rp, _ = main_rear()
     export_step(rp, str(U.STEP / "19in_Main-Rear.step"))
     export_step(top["panel@front"].moved(Location((0, -U1, 0))), str(U.STEP / "19in_Main-Front.step"))
-    l, r, _ = U2.shelf_rear(XT90_X, GX12_X)
+    l, r, _ = U2.shelf_rear(XT90_X, GX12_X, SHELF_VENTS)
     export_step(l + r, str(U.STEP / "19in_Main-Battery-Rear.step"))
     print("done")
 

@@ -47,18 +47,38 @@ This is a derivative of the HomeLab PDU and is released under the same licence, 
 
 Every output can be switched by the ESP, along with battery backup and the whole system (§5B).
 
-### Rear layout (seen from behind)
+### Layout and airflow
 
-`[ vents | AC IN ]  BATTERY · BMS · LAN   ||   DC ×6 · USB-A ×5 · USB-C ×5`
+Top view, front at the bottom of the page:
 
-**Inputs on one side, outputs on the other.** The PSUs sit behind the inputs, with their terminals
-next to the inlet. The electronics (output board, UPS board, DC board) sit behind the outputs.
+`[ PSU A ]  [ output board · UPS board · DC board ]  [ PSU B ]`
 
-### Front
-- One-piece symmetric front: 4 fans at ±70/±159mm and the OLED centred.
-- **One button** at the left with **its three LEDs above it**.
-- USB-C service port at the right.
-- The battery shelf follows the same pattern: its own button (BMS on/off) with its LEDs above it.
+- **PSUs on the outer edges** with the electronics in the middle.
+- **PSU cooling uses the HRP-300's own fans.** No extra fans sit in front of the PSUs; the front
+  grilles there are passive intakes.
+  - From Mean Well's datasheet: the fan is at the end *opposite* the terminal block, and air flows
+    from the terminal end out through the fan end. The fan runs above 35 ± 15% load or at an
+    internal temperature of 50°C or more.
+  - So the PSUs are mounted **terminals at the front**, which makes them exhaust straight out of
+    the rear vents. The whole unit breathes **front to back**, the rack standard.
+  - Upstream note: his layout (terminals at the rear) makes the PSU fans blow out through the front,
+    against front fans blowing in. Worth raising with him.
+- **Two chassis fans** (±70mm) cool the middle electronics, blowing the same way. Together with the
+  2 PSU fans that's 4 fans.
+- **PSU health:** each HRP-300's **DC-OK** signal (CN100 pin 3) is wired to the ESP. The HRP-300
+  has **no remote on/off** (CN100 only has DC-OK and remote sense), so "whole system off" is a soft
+  off. The rear rocker is the hard mains off.
+
+### Rear (seen from behind), mirror-symmetric where it matters
+
+`[ AC IN | PSU B exhaust | BATTERY · BMS · LAN · DC ×6 · USB-A ×5 · USB-C ×5 | PSU A exhaust | POWER ]`
+
+- **Exhaust vents** sit directly behind each PSU's fan (|X| 126–175mm), at the same position on both
+  sides.
+- **Low-voltage connectors** are all in the span between the two exhausts. The short ones use the
+  32mm gap behind each PSU's inner end.
+- **Mains:** a compact fused C14 inlet at one outer end and a 2-pole mains rocker at the other.
+  Inside, the feed runs inlet → rocker → one T3.15A fuse per PSU → PSU terminals at the front.
 
 ### Power budget *(est.)*
 
@@ -451,7 +471,7 @@ Every 19" front in Matthew's build is **one piece** (sheet metal, no print-bed s
 |---|---|---|---|
 | 10" UPS unit | **2** × 40 × 20mm | front: one over the battery bay, one over the electronics column | Noctua NF-A4x20 PWM (same family as his) |
 | 19" Single + UPS half | **4** | symmetric at X = ±70 / ±159mm (his right-half positions mirrored) | NF-A4x20 PWM |
-| 19" 2U top (PDU-UPS) | **4** | symmetric at X = ±70 / ±159mm | NF-A4x20 PWM |
+| 19" main version, top (PDU-UPS) | **2 chassis fans + 2 PSU fans** | chassis fans at ±70mm; the ±159mm grilles are passive intakes for the PSUs (terminals front, PSU fans exhaust at the rear) | NF-A4x20 PWM + HRP-300 built-in |
 | 19" 2U battery shelf | **4** × 40 × 10mm | symmetric at X = ±70 / ±159mm, lined up with the unit above | NF-A4x10 PWM (only 10mm depth is free in front of the pack) |
 
 - **Airflow:** front intake to rear exhaust, as in his design.
