@@ -1,0 +1,559 @@
+"""
+HomeLab PDU – battery backup (UPS) module: concept CAD.
+
+Builds our new parts on top of ShrikeLab's existing enclosures (his trays, lids and panel
+outlines are reused as-is) and writes:
+  UPS/CAD/step/   STEP files of the new parts (for printing / further CAD work)
+  UPS/CAD/build/  STL files of every part placed in world coordinates, plus scene.json files
+                  for the renderer (render/render.js)
+
+World frame = his tray frame: X across (centred), Y up (tray floor top at Y=0), Z depth (+Z = front).
+All dimensions in mm. This is a layout/fit study, not a manufacturing model: the PCB and BMS are
+blocks with representative components, and cell holders are simplified.
+
+Run:  /opt/eda/bin/python UPS/CAD/ups_cad.py
+"""
+import json
+import math
+import os
+from pathlib import Path
+
+from build123d import (Align, Axis, Box, Circle, Cylinder, Location, Plane, Pos, RegularPolygon,
+                       Rot, Spline, Text, export_step, export_stl, extrude, fillet,
+                       import_step, import_stl, sweep)
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+HIS = REPO / "ASSEMBLY" / "CAD"
+BUILD = HERE / "build"
+STEP = HERE / "step"
+MIN = (Align.MIN, Align.MIN, Align.MIN)
+CEN = (Align.CENTER, Align.CENTER, Align.CENTER)
+FONT = "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf"
+
+# ---------------------------------------------------------------- cell / pack constants
+CELL_D, CELL_L = 32.0, 70.5      # LiFePO4 32700 (typ. 32.2 x 70.5 incl. tab)
+PITCH = 33.0                     # row pitch in holder (cell + 1 mm rib)
+WALL = 3.0                       # holder wall thickness between cell ends
+CELL_Y = 1.5 + CELL_D / 2        # cell axis height above tray floor (1.5 mm holder base)
+
+
+def box(x0, y0, z0, x1, y1, z1):
+    """Axis-aligned box from two corners."""
+    return Pos(min(x0, x1), min(y0, y1), min(z0, z1)) * Box(abs(x1 - x0), abs(y1 - y0), abs(z1 - z0), align=MIN)
+
+
+def cyl_z(cx, cy, r, z0, z1):
+    return Pos(cx, cy, min(z0, z1)) * Cylinder(r, abs(z1 - z0), align=(Align.CENTER, Align.CENTER, Align.MIN))
+
+
+def cyl_x(x0, x1, cy, cz, r):
+    return Pos(min(x0, x1), cy, cz) * Rot(0, 90, 0) * Cylinder(r, abs(x1 - x0), align=(Align.CENTER, Align.CENTER, Align.MIN))
+
+
+def slot_z(cx, cy, length, width, z0, z1):
+    """Obround through-slot along Z, long axis X."""
+    s = box(cx - (length - width) / 2, cy - width / 2, z0, cx + (length - width) / 2, cy + width / 2, z1)
+    for sx in (-1, 1):
+        s += cyl_z(cx + sx * (length - width) / 2, cy, width / 2, z0, z1)
+    return s
+
+
+def rounded_rect_z(cx, cy, w, h, r, z0, z1):
+    b = box(cx - w / 2, cy - h / 2, z0, cx + w / 2, cy + h / 2, z1)
+    return fillet(b.edges().filter_by(Axis.Z), r) if r > 0 else b
+
+
+def hex_field(x0, x1, y0, y1, r, gap, z0, z1):
+    """Honeycomb vent cutters (pointy-top hexes) filling a rectangle, like his rear panels."""
+    out = None
+    dx = r * math.sqrt(3) + gap
+    dy = 1.5 * r + gap * math.sqrt(3) / 2
+    row, y = 0, y0 + r
+    while y + r <= y1 + 1e-6:
+        x = x0 + dx / 2 + (dx / 2 if row % 2 else 0)
+        while x + dx / 2 <= x1 + 1e-6:
+            h = extrude(Plane.XY.offset(z0) * Pos(x, y) * Rot(0, 0, 30) * RegularPolygon(r, 6), amount=z1 - z0)
+            out = h if out is None else out + h
+            x += dx
+        y += dy
+        row += 1
+    return out
+
+
+def fan_grille(cx, cy, z0, z1):
+    """His front-panel fan grille style: three ring slots broken by four spokes."""
+    rings = None
+    for r1, r2 in ((5.5, 8.5), (11.0, 14.0), (16.5, 19.0)):
+        ring = cyl_z(cx, cy, r2, z0, z1) - cyl_z(cx, cy, r1, z0 - 1, z1 + 1)
+        rings = ring if rings is None else rings + ring
+    for a in (45, 135):
+        rings -= Pos(cx, cy, (z0 + z1) / 2) * Rot(0, 0, a) * Box(60, 3.0, z1 - z0 + 2)
+    return rings
+
+
+def text_z(s, size, cx, cy, z, depth):
+    """Raised/engraved text on a plane facing +Z (front)."""
+    try:
+        t = Text(s, font_size=size, font_path=FONT, align=(Align.CENTER, Align.CENTER))
+        return extrude(Plane.XY.offset(z) * Pos(cx, cy) * t, amount=depth)
+    except Exception as e:  # font problems should never break the build
+        print("text skipped:", e)
+        return None
+
+
+def text_rear(s, size, cx, cy, z, depth):
+    """Text readable from the rear (plane facing -Z)."""
+    try:
+        t = Text(s, font_size=size, font_path=FONT, align=(Align.CENTER, Align.CENTER))
+        pl = Plane(origin=(cx, cy, z), x_dir=(-1, 0, 0), z_dir=(0, 0, -1))
+        return extrude(pl * t, amount=depth)
+    except Exception as e:
+        print("text skipped:", e)
+        return None
+
+
+# ---------------------------------------------------------------- generic sub-parts
+def lfp_cell_x(x0, cy, cz):
+    """32700 cell lying along +X from x0: shrink wrap body + exposed end caps."""
+    body = cyl_x(x0 + 0.6, x0 + CELL_L - 0.6, cy, cz, CELL_D / 2)
+    caps = cyl_x(x0, x0 + 0.6, cy, cz, 6) + cyl_x(x0 + CELL_L - 0.6, x0 + CELL_L, cy, cz, 11)
+    return body, caps
+
+
+def fan40(cx, cy, z_back, z_front):
+    """40x40 fan, axis along Z (frame + hub + blades), Noctua-ish."""
+    frame = box(cx - 20, cy - 20, z_back, cx + 20, cy + 20, z_front)
+    frame = fillet(frame.edges().filter_by(Axis.Z), 2.5)
+    frame -= cyl_z(cx, cy, 18.8, z_back - 1, z_front + 1)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            frame -= cyl_z(cx + sx * 16, cy + sy * 16, 1.7, z_back - 1, z_front + 1)
+    hub = cyl_z(cx, cy, 7.5, z_back + 1, z_front - 1)
+    zm = (z_back + z_front) / 2
+    for i in range(7):
+        hub += Pos(cx, cy, zm) * Rot(0, 0, i * 360 / 7) * Pos(12.5, 0, 0) * Rot(28, 0, 0) * Box(11, 1.2, 12)
+    return frame, hub
+
+
+def pcb_block(x0, z0, x1, z1, y_top_of_floor=0.0, standoff=5.0):
+    """Board outline at a given standoff height. Returns (board, top_z_y)."""
+    y0 = y_top_of_floor + standoff
+    return box(x0, y0, z0, x1, y0 + 1.6, z1), y0 + 1.6
+
+
+def xt60_pcb(cx, y, z_face, depth=20.0):
+    """XT60 right-angle PCB socket, mating face pointing -Z (to the rear panel)."""
+    body = box(cx - 7.8, y, z_face, cx + 7.8, y + 8.2, z_face + depth)
+    body = fillet(body.edges().filter_by(Axis.Z).group_by(Axis.Y)[-1], 2.0)
+    return body - box(cx - 6, y + 1.2, z_face - 1, cx + 6, y + 7.0, z_face + 6)
+
+
+def rj45(cx, y, z_face):
+    shell = box(cx - 8, y, z_face, cx + 8, y + 13.5, z_face + 21)
+    return shell - box(cx - 5.9, y + 2.5, z_face - 1, cx + 5.9, y + 10.5, z_face + 10)
+
+
+# ---------------------------------------------------------------- the UPS electronics
+def main_pcb(x0, z0, x1, z1, along="z", connectors=True, rj45_u=None):
+    """Main UPS board with representative components (layout study, not the real PCB).
+
+    Components are placed in board-local (u, v): u runs along the board's long axis, v across it.
+    along="z": u = depth from the rear edge (10" column board). along="x": u = X from the left end,
+    v = depth back from the front edge (19" strip board). Returns dict of part-name -> shape.
+    """
+    parts = {}
+    board, yt = pcb_block(x0, z0, x1, z1)
+    W = (x1 - x0) if along == "z" else (z1 - z0)
+
+    def m(u, v):
+        return (x0 + v, z0 + u) if along == "z" else (x0 + u, z1 - v)
+
+    def blk(u0, v0, du, dv, h):
+        (ax, az), (bx, bz) = m(u0, v0), m(u0 + du, v0 + dv)
+        return box(ax, yt, az, bx, yt + h, bz)
+
+    def cap(u, v, r=5.0, h=10.5):
+        cx, cz = m(u, v)
+        return Pos(cx, yt, cz) * Rot(-90, 0, 0) * Cylinder(r, h, align=(Align.CENTER, Align.CENTER, Align.MIN))
+
+    for (u, v) in ((3, 3), (3, W - 3)):
+        cx, cz = m(u, v)
+        board -= box(cx - 1.6, yt - 2, cz - 1.6, cx + 1.6, yt + 1, cz + 1.6)
+    parts["pcb"] = board
+    black, caps, mag, ylw, metal, red = [], [], [], [], [], []
+    if connectors:                       # rear edge: XT60 24V IN, XT60 24V OUT, RJ45
+        xa, xb, xc = x0 + 9.5, x0 + 28.5, x1 - 9.5
+        ylw += [xt60_pcb(xa, yt, z0 - 2), xt60_pcb(xb, yt, z0 - 2)]
+        metal.append(rj45(xc, yt, z0 - 2))
+        parts["_conn_x"] = (xa, xb, xc, yt)
+    if rj45_u is not None:               # 19": RJ45 on the rear edge of a strip board
+        cx, _ = m(rj45_u, 0)
+        metal.append(rj45(cx, yt, z0 - 2))
+    # BQ25822 charge/backup stage
+    mag.append(fillet(blk(30, 4, 17, 17, 10).edges().filter_by(Axis.Y), 2))
+    for (u, v) in ((30, 24), (39, 24), (30, 31), (39, 31)):
+        black.append(blk(u, v, 6, 5, 1.1))                       # power FETs (5x6)
+    black.append(blk(49, 24, 6, 6, 0.9))                         # BQ25822 (VQFN-36)
+    metal += [blk(30, 38, 3.2, 6.3, 0.8), blk(36, 38, 3.2, 6.3, 0.8)]   # 2.5 mOhm shunts
+    caps += [cap(57, 6), cap(57, 17), cap(68, 6), cap(68, 17)]   # bulk caps
+    # LM74700 ideal diode + FET, LM5069 hot-swap + FET + shunt, INA228
+    black += [blk(75, 4, 6, 5, 1.1), blk(77, 11, 3, 3, 1.0)]
+    black += [blk(75, 22, 6, 5, 1.1), blk(76, 29, 4, 4, 1.0)]
+    metal.append(blk(84, 22, 3.2, 6.3, 0.8))
+    black.append(blk(84, 31, 3, 3, 0.9))
+    red.append(blk(88, 4, 5, 11, 9))                              # pack fuse holder
+    # controller: ESP32-S3-WROOM-1, W5500, 3V3 buck
+    metal.append(blk(96, W - 21, 25.5, 18, 3.1))
+    black.append(blk(24, W - 16, 7, 7, 0.9))
+    black.append(blk(84, 38, 4, 4, 1.4))
+    for k, v in (("comp_black", black), ("comp_cap", caps), ("comp_inductor", mag), ("comp_xt60", ylw),
+                 ("comp_metal", metal), ("comp_red", red)):
+        acc = None
+        for s in v:
+            acc = s if acc is None else acc + s
+        if acc is not None:
+            parts[k] = acc
+    return parts
+
+
+def bms_block(x0, z0, x1, z1):
+    """Off-the-shelf smart BMS (JK-style): board + aluminium heatsink + balance header."""
+    board = box(x0, 3, z0, x1, 4.6, z1)
+    sink = box(x0 + 3, 4.6, z0 + 3, x1 - 3, 11, z1 - 3)
+    for i in range(int((x1 - x0 - 8) // 4)):
+        sink -= box(x0 + 5 + i * 4, 8, z0 + 2, x0 + 6.5 + i * 4, 12, z1 - 2)
+    hdr = box(x0 + 2, 4.6, z1 - 6, x0 + 18, 10, z1 - 1)
+    return board, sink, hdr
+
+
+def pack(x_left, z_rear, cols, rows):
+    """cols cells end-to-end along X, rows rows along Z. Returns parts dict + pack extents."""
+    cells, caps, nickel = None, None, None
+    holders = None
+    x = x_left
+    xs = []
+    for c in range(cols + 1):
+        xs.append(x)
+        x += WALL + (CELL_L if c < cols else 0)
+    z_front = z_rear + rows * PITCH + 2
+    for i, hx in enumerate(xs):
+        wall = box(hx, 0, z_rear, hx + WALL, 26, z_front)
+        for r in range(rows):
+            wall -= cyl_x(hx - 1, hx + WALL + 1, CELL_Y, z_rear + 1 + PITCH / 2 + r * PITCH, CELL_D / 2 + 0.3)
+        holders = wall if holders is None else holders + wall
+    base = box(xs[0], 0, z_rear, xs[-1] + WALL, 1.5, z_front)
+    for r in range(rows):
+        base -= box(xs[0] + 6, -1, z_rear + 6 + r * PITCH, xs[-1] - 3, 3, z_rear + PITCH - 4 + r * PITCH)
+    holders += base
+    for c in range(cols):
+        for r in range(rows):
+            b, e = lfp_cell_x(xs[c] + WALL, CELL_Y, z_rear + 1 + PITCH / 2 + r * PITCH)
+            cells = b if cells is None else cells + b
+            caps = e if caps is None else caps + e
+    # nickel strips on the two outer faces (pairs of rows) – decorative but representative
+    for i, hx in enumerate((xs[0] - 0.4, xs[-1] + WALL)):
+        for r in range(0 if i == 0 else 1, rows - 1, 2):
+            zc0 = z_rear + 1 + PITCH / 2 + r * PITCH
+            s = box(hx, CELL_Y - 4, zc0 - 4, hx + 0.4, CELL_Y + 4, zc0 + PITCH + 4)
+            nickel = s if nickel is None else nickel + s
+    ext = dict(x0=xs[0], x1=xs[-1] + WALL, z0=z_rear, z1=z_front, top=CELL_Y + CELL_D / 2)
+    return {"cells": cells, "cell_caps": caps, "holder": holders, "nickel": nickel}, ext
+
+
+def wire(points, r=2.6):
+    path = Spline(*points)
+    prof = Plane(origin=path @ 0, z_dir=path % 0) * Circle(r)
+    return sweep(prof, path)
+
+
+# ---------------------------------------------------------------- panels (our new parts)
+EAR10 = 118.25          # 10" rack hole half-spacing (236.5 mm)
+EAR19 = 232.55          # 19" rack hole half-spacing (465.1 mm)
+HOLES_1U = (6.35 - 1, 38.1 - 1)   # EIA 1U hole heights, minus 1 mm because Y=0 is the floor top
+
+
+def front10():
+    """10" UPS front panel – his 10" front outline (254 x 44 x 3, Z 115.2..118.2) with UPS features."""
+    z0, z1 = 115.2, 118.2
+    p = rounded_rect_z(0, 21, 254, 44, 3, z0, z1)
+    for sx in (-1, 1):
+        for hy in HOLES_1U:
+            p -= slot_z(sx * EAR10, hy, 8, 5, z0 - 1, z1 + 1)
+    p -= fan_grille(76, 21, z0 - 1, z1 + 1)                      # over the electronics column
+    p -= rounded_rect_z(-52, 23, 33, 17, 1.5, z0 - 1, z1 + 1)    # 1.3" OLED window
+    for i, x in enumerate((-24, -16, -8)):
+        p -= cyl_z(x, 30, 1.7, z0 - 1, z1 + 1)                   # status LEDs (OL / OB / FAULT)
+    p -= cyl_z(-97, 21, 8, z0 - 1, z1 + 1)                       # button, same spot as his
+    # inner stiffening lip like his panels
+    p += box(-105, 0.5, z0 - 6, 105, 2.5, z0) + box(-105, 38.5, z0 - 6, 105, 40.5, z0)
+    lab = text_z("BATTERY BACKUP", 4.2, 12, 9, z1, 0.6)
+    return p, lab
+
+
+def rear10(conn_x, y_pcb_top):
+    """10" UPS rear panel – fits inside the tray like his rear (214 wide), our connector set."""
+    z0, z1 = -115.2, -112.2
+    p = box(-105.8, -1, z0, 105.8, 42, z1)
+    xa, xb, xc = conn_x
+    for x in (xa, xb):
+        p -= rounded_rect_z(x, y_pcb_top + 4.1, 16.4, 9.0, 1.5, z0 - 1, z1 + 1)
+    p -= rounded_rect_z(xc, y_pcb_top + 6.25, 16.6, 13.6, 0.8, z0 - 1, z1 + 1)
+    vents = hex_field(-100, 36, 6, 36, 4.2, 2.0, z0 - 1, z1 + 1)          # battery bay
+    vents += hex_field(48, 103, 27, 39, 3.6, 1.8, z0 - 1, z1 + 1)       # exhaust above connectors
+    p -= vents
+    p += box(-105.8, -1, z1, -102.8, 42, z1 + 8) + box(102.8, -1, z1, 105.8, 42, z1 + 8)
+    labs = None
+    for s, x in (("24V IN", xa), ("24V OUT", xb), ("LAN", xc)):
+        t = text_rear(s, 2.8, x, 23.2, z0, 0.5)
+        if t is not None:
+            labs = t if labs is None else labs + t
+    return p, labs
+
+
+def front19_left(fan_cx):
+    """19" left-half front panel (replaces his blank 19in_Single-Front_2): ears + UPS features."""
+    z0, z1 = 135.0, 138.0
+    p = rounded_rect_z(-119.6, 21, 243.0, 44, 3, z0, z1)      # X -241.1 .. 1.9, like his Front_2
+    for hy in (HOLES_1U[0], 22.225 - 1, HOLES_1U[1]):
+        p -= slot_z(-EAR19, hy, 8, 5, z0 - 1, z1 + 1)
+    p -= cyl_z(-200, 21, 8, z0 - 1, z1 + 1)                    # button
+    p -= rounded_rect_z(-165, 23, 33, 17, 1.5, z0 - 1, z1 + 1)  # OLED
+    for x in (-137, -129, -121):
+        p -= cyl_z(x, 30, 1.7, z0 - 1, z1 + 1)
+    p -= fan_grille(fan_cx, 21, z0 - 1, z1 + 1)
+    p += box(-216, 0.5, z0 - 4, -6, 2.5, z0) + box(-216, 38.5, z0 - 4, -6, 40.5, z0)
+    lab = text_z("BATTERY BACKUP", 4.2, -88, 9, z1, 0.6)
+    return p, lab
+
+
+def rear19_left(conn_x, y_pcb_top):
+    """19" left-half rear panel (mirror of his Rear_1 position): XT60 IN/OUT, LAN, vents."""
+    z0, z1 = -135.0, -132.0
+    p = box(-219.4, -1, z0, -4.0, 42, z1)
+    xa, xb, xc = conn_x
+    for x in (xa, xb):
+        p -= rounded_rect_z(x, y_pcb_top + 4.1, 16.4, 9.0, 1.5, z0 - 1, z1 + 1)
+    p -= rounded_rect_z(xc, y_pcb_top + 6.25, 16.6, 13.6, 0.8, z0 - 1, z1 + 1)
+    p -= hex_field(-212, -72, 6, 36, 4.2, 2.0, z0 - 1, z1 + 1)
+    p -= hex_field(-66, -8, 27, 39, 3.6, 1.8, z0 - 1, z1 + 1)
+    labs = None
+    for t_, x in (("24V IN", xa), ("24V OUT", xb), ("LAN", xc)):
+        t = text_rear(t_, 2.8, x, 23.2, z0, 0.5)
+        if t is not None:
+            labs = t if labs is None else labs + t
+    return p, labs
+
+
+# ---------------------------------------------------------------- his parts (reused unchanged)
+def his_step(rel, **mv):
+    s = import_step(str(HIS / rel))
+    return s.moved(Location((mv.get("x", 0), mv.get("y", 0), mv.get("z", 0))))
+
+
+def his_stl(rel, x=0.0, y=0.0, z=0.0, rot_y=0.0):
+    s = import_stl(str(HIS / rel))
+    if rot_y:
+        s = s.rotate(Axis.Y, rot_y)
+    return s.moved(Location((x, y, z)))
+
+
+def his_psu(x0, z0):
+    """HRP-300 model, long axis along Z, placed with min corner at (x0, 0, z0)."""
+    s = import_step(str(HIS / "Universal" / "HRP-300.stp")).rotate(Axis.X, -90).rotate(Axis.Y, 90)
+    b = s.bounding_box()
+    return s.moved(Location((x0 - b.min.X, -b.min.Y, z0 - b.min.Z)))
+
+
+# ---------------------------------------------------------------- assemblies
+COL = {
+    "tray": dict(color="#4a5059", metal=0.55, rough=0.45),
+    "lid": dict(color="#4a5059", metal=0.55, rough=0.45),
+    "lid_glass": dict(color="#9fb3c8", opacity=0.18, metal=0.0, rough=0.1, noedges=True, nobox=True),
+    "panel": dict(color="#1c1e22", metal=0.0, rough=0.7),
+    "panel_his": dict(color="#1c1e22", metal=0.0, rough=0.7),
+    "label": dict(color="#e8eef3", rough=0.5, noedges=True),
+    "cells": dict(color="#1f86c7", metal=0.15, rough=0.35),
+    "cell_caps": dict(color="#c9ced3", metal=0.9, rough=0.3),
+    "holder": dict(color="#f08a24", rough=0.65),
+    "nickel": dict(color="#d9dde0", metal=0.95, rough=0.25),
+    "pcb": dict(color="#1d7a46", rough=0.55),
+    "comp_black": dict(color="#151515", rough=0.5),
+    "comp_cap": dict(color="#7a8691", metal=0.7, rough=0.3),
+    "comp_inductor": dict(color="#2e3236", metal=0.3, rough=0.5),
+    "comp_xt60": dict(color="#f2c200", rough=0.45),
+    "comp_metal": dict(color="#cfd4d8", metal=0.9, rough=0.25),
+    "comp_red": dict(color="#d0302b", rough=0.5),
+    "bms_board": dict(color="#1d3f8f", rough=0.5),
+    "bms_sink": dict(color="#b8bec4", metal=0.85, rough=0.35),
+    "bms_hdr": dict(color="#f4f4f0", rough=0.6),
+    "fan_frame": dict(color="#b98d74", rough=0.6),
+    "fan_hub": dict(color="#6a4a3c", rough=0.6),
+    "wire_red": dict(color="#c4161c", rough=0.5, noedges=True),
+    "wire_black": dict(color="#1a1a1a", rough=0.5, noedges=True),
+    "oled": dict(color="#05080b", metal=0.2, rough=0.15),
+    "oled_px": dict(color="#38d6ff", rough=0.4, noedges=True),
+    "led_g": dict(color="#29e36a", rough=0.3, noedges=True),
+    "led_a": dict(color="#ffb020", rough=0.3, noedges=True),
+    "led_r": dict(color="#ff3b3b", rough=0.3, noedges=True),
+    "button": dict(color="#c8ccd0", metal=0.9, rough=0.25),
+    "psu": dict(color="#c7cacd", metal=0.8, rough=0.35),
+    "pdu_pcb": dict(color="#2e8b57", rough=0.55),
+    "his_internal": dict(color="#47a8e0", rough=0.6),
+}
+
+
+class Scene:
+    def __init__(self, name):
+        self.name, self.parts = name, []
+        (BUILD / name).mkdir(parents=True, exist_ok=True)
+
+    def add(self, key, shape, style=None, dy=0.0):
+        if shape is None:
+            return
+        if dy:
+            shape = shape.moved(Location((0, dy, 0)))
+        f = f"{key}.stl"
+        export_stl(shape, str(BUILD / self.name / f), tolerance=0.05, angular_tolerance=0.15)
+        entry = {"file": f, **COL.get(style or key, COL.get(key.split("@")[0], {}))}
+        self.parts.append(entry)
+
+    def write(self, **cam):
+        (BUILD / self.name / "scene.json").write_text(json.dumps({**cam, "parts": self.parts}, indent=1))
+
+
+def oled_and_leds(cx, cy, z_face, led_xs, led_y):
+    """Display module behind the OLED window + LED light pipes. Returns list of (key, shape)."""
+    out = [("oled", box(cx - 17.5, cy - 9.5, z_face - 4.5, cx + 17.5, cy + 9.5, z_face - 0.4))]
+    px = None
+    # a little UI: battery outline + 4 bars + 3 text lines
+    bars = [box(cx - 13 + i * 5.2, cy + 1, z_face - 0.5, cx - 9 + i * 5.2, cy + 6, z_face - 0.3) for i in range(4)]
+    lines = [box(cx - 13, cy - 3 - i * 2.6, z_face - 0.5, cx + (8 - i * 6), cy - 2 - i * 2.6, z_face - 0.3) for i in range(3)]
+    for s in bars + lines + [box(cx + 8.5, cy + 2.2, z_face - 0.5, cx + 10, cy + 4.8, z_face - 0.3)]:
+        px = s if px is None else px + s
+    out.append(("oled_px", px))
+    for x, key in zip(led_xs, ("led_g", "led_a", "led_r")):
+        out.append((key, cyl_z(x, led_y, 1.5, z_face - 3, z_face + 3.6)))
+    return out
+
+
+def build_core(dx=0.0, dz=0.0):
+    """The UPS core shared by both form factors: 6S2P pack, main board, BMS and wiring.
+
+    Laid out in the 10" frame (pack on the left, 57 mm electronics column on the right, board
+    connectors on the rear edge), then shifted by (dx, dz).
+    """
+    parts = {}
+    pk, ext = pack(-105.0, -104.0, cols=2, rows=6)            # 6S2P, 12 cells
+    parts.update(pk)
+    px0, px1 = ext["x1"] + 3.0, 104.5                         # electronics column
+    board = main_pcb(px0, -110.5, px1, 22.0)
+    conn = board.pop("_conn_x")
+    parts.update(board)
+    parts["bms_board"], parts["bms_sink"], parts["bms_hdr"] = bms_block(px0 + 1, 27, px1 - 1, 86)
+    yt = ext["top"] + 2.2
+    parts["wire_red"] = wire([(ext["x1"] - 6, yt, ext["z1"] - 4), (px0 + 4, yt, ext["z1"] - 6), (px0 + 9, 12, 84)])
+    parts["wire_black"] = (wire([(ext["x1"] - 16, yt, ext["z1"] - 3), (px0 + 2, yt + 1.5, ext["z1"] - 1),
+                                 (px0 + 20, 12, 85)])
+                           + wire([(px0 + 30, 11, 28), (px0 + 30, 12, 24), (px0 + 26, 9, 18)], r=2.2))
+    if dx or dz:
+        parts = {k: v.moved(Location((dx, 0, dz))) for k, v in parts.items()}
+    ext = {**ext, "x0": ext["x0"] + dx, "x1": ext["x1"] + dx, "z0": ext["z0"] + dz, "z1": ext["z1"] + dz}
+    conn = (conn[0] + dx, conn[1] + dx, conn[2] + dx, conn[3])
+    return parts, ext, conn
+
+
+def build_ups10():
+    """10" stand-alone UPS unit in his 10in_Single tray (230.5 deep)."""
+    parts = {}
+    parts["tray"] = his_step("10in_Single/Metal_Tray.STEP")
+    parts["lid"] = his_step("10in_Single/Metal_Lid.STEP", y=43)
+    core, ext, conn = build_core()
+    parts.update(core)
+    parts["fan_frame"], parts["fan_hub"] = fan40(76, 21, 91.5, 111.5)
+    parts["panel"], parts["label"] = front10()
+    parts["panel@rear"], parts["label@rear"] = rear10(conn[:3], conn[3])
+    for k, v in oled_and_leds(-52, 23, 115.2, (-24, -16, -8), 30):
+        parts[k] = v
+    parts["button"] = cyl_z(-97, 21, 7.6, 112.0, 118.9) - cyl_z(-97, 21, 5.5, 118.4, 119.5)
+    return parts, ext, conn
+
+
+def build_pdu10(dy):
+    """His 10" Single PDU, closed, placed dy above (for the stack render)."""
+    p = {}
+    p["tray"] = his_step("10in_Single/Metal_Tray.STEP", y=dy)
+    p["lid"] = his_step("10in_Single/Metal_Lid.STEP", y=dy + 43)
+    p["panel_his"] = his_stl("10in_Single/10in_Single-Front.stl", x=-127, y=dy - 1)
+    p["panel_his@rear"] = his_stl("10in_Single/10in_Single-Rear.stl", rot_y=180, x=107, y=dy - 1, z=-82.9)
+    return p
+
+
+def build_19():
+    """His 19in_Single with the same UPS core in the empty left half (interior X -219..-4)."""
+    parts = {}
+    parts["tray"] = his_step("19in_Single/19in_Single-Tray.stp")
+    parts["lid_glass"] = his_step("19in_Single/19in_Single-Lid.stp", y=43)
+    # his PDU half (right): front, rear, internal wall, PSU, simplified PDU board
+    parts["panel_his"] = his_stl("19in_Single/19in_Single-Front_1.stl", x=-1.9)
+    parts["panel_his@rear"] = his_stl("19in_Single/19in_Single-Rear_1.stl", x=-3.0, z=-135)
+    parts["his_internal"] = his_stl("19in_Single/19in_Single-Internal.STL", x=-4, z=-122)
+    parts["psu"] = his_psu(82.0, -102.0)
+    parts["pdu_pcb"] = box(12, 8, -118, 78, 9.6, 30)
+    # UPS half (left): same core as the 10" unit
+    core, ext, conn = build_core(dx=-114.0, dz=-19.5)
+    parts.update(core)
+    fan_cx = 76 - 114.0
+    parts["fan_frame"], parts["fan_hub"] = fan40(fan_cx, 21, 111.0, 131.0)
+    parts["panel"], parts["label"] = front19_left(fan_cx)
+    parts["panel@rear"], parts["label@rear"] = rear19_left(conn[:3], conn[3])
+    for k, v in oled_and_leds(-165, 23, 135.0, (-137, -129, -121), 30):
+        parts[k] = v
+    parts["button"] = cyl_z(-200, 21, 7.6, 132.0, 138.7) - cyl_z(-200, 21, 5.5, 138.2, 139.3)
+    # internal 24V links: PSU -> UPS IN, UPS OUT -> PDU board (over the internal wall)
+    xa, xb = conn[0], conn[1]
+    parts["wire_red@link"] = (wire([(xa, 12, -127), (xa + 10, 37, -126), (40, 37, -126), (95, 20, -104)], r=2.4)
+                              + wire([(xb, 16, -127), (xb + 10, 38, -129), (20, 38, -124), (30, 12, -112)], r=2.4))
+    return parts, ext
+
+
+def write_scene(name, parts, dy=0.0, extra=None, **cam):
+    sc = Scene(name)
+    for k, v in parts.items():
+        style = k.split("@")[0]
+        sc.add(k.replace("@", "_"), v, style=style, dy=dy)
+    if extra:
+        for k, v in extra.items():
+            sc.add("pdu_" + k.replace("@", "_"), v, style=k.split("@")[0])
+    sc.write(**cam)
+
+
+def main():
+    BUILD.mkdir(exist_ok=True)
+    STEP.mkdir(exist_ok=True)
+    ups, ext, conn = build_ups10()
+    print("10in pack extents:", {k: round(v, 1) for k, v in ext.items()})
+    print("10in connectors x:", [round(c, 1) for c in conn[:3]])
+    # STEP files of our new printable/mechanical parts
+    export_step(ups["panel"], str(STEP / "10in_UPS-Front.step"))
+    export_step(ups["panel@rear"], str(STEP / "10in_UPS-Rear.step"))
+    export_step(ups["holder"], str(STEP / "UPS-CellHolder_6S2P.step"))
+
+    inner = {k: v for k, v in ups.items() if k != "lid"}
+    write_scene("ups10_internal", inner, width=1600, height=1000, view=[-0.75, 1.05, 1.0], fov=26, dist=0.92)
+    write_scene("ups10_front", ups, width=1600, height=1000, view=[-0.65, 0.42, 1.0], fov=26, dist=0.95)
+    write_scene("ups10_rear", ups, width=1600, height=1000, view=[0.7, 0.45, -1.0], fov=26, dist=0.95)
+    write_scene("stack10", ups, extra=build_pdu10(44.45), width=1600, height=1100, view=[-0.6, 0.5, 1.0], fov=26, dist=0.95)
+    write_scene("stack10_rear", ups, extra=build_pdu10(44.45), width=1600, height=1100, view=[0.6, 0.45, -1.0], fov=26, dist=0.95)
+
+    p19, ext19 = build_19()
+    print("19in pack extents:", {k: round(v, 1) for k, v in ext19.items()})
+    export_step(p19["panel"], str(STEP / "19in_UPS-Front_Left.step"))
+    export_step(p19["panel@rear"], str(STEP / "19in_UPS-Rear_Left.step"))
+    
+    write_scene("ups19_internal", p19, width=1800, height=1000, view=[-0.55, 1.1, 1.0], fov=24, dist=0.9)
+    print("done")
+
+
+if __name__ == "__main__":
+    main()

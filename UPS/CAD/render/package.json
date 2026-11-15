@@ -1,0 +1,7 @@
+{
+  "name": "homelab-pdu-ups-render",
+  "private": true,
+  "description": "Renders UPS/CAD/build/<scene> to PNG with three.js in headless Chromium (Playwright).",
+  "scripts": { "render": "node render.js" },
+  "dependencies": { "three": "0.169.0" }
+}
