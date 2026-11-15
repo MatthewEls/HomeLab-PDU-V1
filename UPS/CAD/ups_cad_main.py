@@ -38,8 +38,9 @@ U.COL["wire_mains"] = dict(color="#7a4a1e", rough=0.5, noedges=True)
 PSU_A_X, PSU_B_X = -219.0, 82.0             # PSU min-X; each is 137 wide -> A: -219..-82, B: 82..219
 MID = (-79.0, 79.0)                         # electronics zone between the PSUs
 # rear connectors, centred; short ones may sit in the 28 mm gap behind each PSU's inner end
-# Airflow: PSUs mounted terminals-FRONT so their built-in fans exhaust straight out of the rear.
-# Front grilles in front of the PSUs are passive intakes; 2 chassis fans (+-70) cool the middle.
+# Airflow as in his design: PSUs mounted terminals-REAR, so each PSU's own fan sits right behind the
+# front grilles at +-159 mm (no extra fans in front of the PSUs). 2 chassis fans (+-70) cool the middle,
+# blowing the same way as the PSU fans. Rear vents behind the PSUs feed the PSUs' terminal end.
 PSU_FAN_ZONE = (126.0, 175.0)               # |X| range behind each PSU's fan: rear vents only
 USBC_X0, USBC_PITCH = -115.1, 17.3          # 5 x USB-C (his XPM52C modules), window -124..-37
 USBA_COLS = (-30.0, -15.0, 0.0)             # 5 x USB-A: 3 over 2
@@ -88,7 +89,7 @@ def build_main(dy=0.0, lid=True):
     p["tray"] = his_step("19in_Single/19in_Single-Tray.stp")
     if lid:
         p["lid"] = his_step("19in_Single/19in_Single-Lid.stp", y=43)
-    p["psu"] = his_psu(PSU_A_X, -100.0, terminals="front") + his_psu(PSU_B_X, -100.0, terminals="front")
+    p["psu"] = his_psu(PSU_A_X, -84.0) + his_psu(PSU_B_X, -84.0)        # fan end at the front grille
     # front: symmetric, 4 fans, one button with LEDs above, OLED centre, USB-C service right
     p["panel@front"], p["label@front"], ui = U.front19_full(label="HOMELAB PDU + UPS")
     p.update(ui)
@@ -116,27 +117,27 @@ def build_main(dy=0.0, lid=True):
     # input-side panel parts: IEC inlets + switches, XT90, GX12, RJ45
     p["breaker"] = box(IEC_CX - 13, 6, -134, IEC_CX + 13, 36, -112)              # fused inlet body
     p["breaker_lever"] = box(SWITCH_CX - 13, 12, -137, SWITCH_CX + 13, 30, -116)  # rocker
-    p["fuse@psu"] = box(-60, 2, 82, -45, 14, 94) + box(45, 2, 82, 60, 14, 94)    # T3.15A per PSU
+    p["fuse@psu"] = box(-60, 2, -100, -45, 14, -88) + box(45, 2, -100, 60, 14, -88)  # T3.15A per PSU
     p["plug"] = box(XT90_X - 10.5, 14.0, -132, XT90_X + 10.5, 25.0, -114)
     p["gx12"] = Pos(GX12_X, 20.5, -132) * Cylinder(6, 18, align=(Align.CENTER, Align.CENTER, Align.MIN))
     p["comp_metal@rj45"] = box(RJ45_X - 8, 13.7, -132, RJ45_X + 8, 27.3, -110)
-    # 24V: PSU terminals (now at the FRONT) -> UPS board (LTC4370); battery -> UPS board
+    # 24V: PSU terminals (rear ends) -> UPS board (LTC4370); battery -> UPS board
     p["wire_red"] = U2.merge(
-        wire([(-90, 14, 108), (-82, 12, 60), (-72, 9, -20), (-68, 9, -30)], r=2.6),
-        wire([(90, 14, 108), (82, 12, 60), (72, 9, -20), (68, 9, -30)], r=2.6),
-        wire([(XT90_X, 20, -114), (80, 30, -100), (60, 12, -70)], r=2.8),
+        wire([(-90, 14, -88), (-82, 12, -80), (-72, 9, -60), (-68, 9, -45)], r=2.6),
+        wire([(90, 14, -88), (82, 12, -80), (72, 9, -60), (68, 9, -45)], r=2.6),
+        wire([(XT90_X, 20, -114), (80, 28, -100), (60, 12, -70)], r=2.8),
         wire([(0, 9, -16), (0, 14, -2)], r=2.2))
     p["wire_black"] = U2.merge(wire([(GX12_X, 20.5, -114), (70, 16, -100), (50, 9, -74)], r=1.6),
-                               wire([(-150, 30, 110), (-100, 37, 100), (-60, 12, -40)], r=1.2),   # DC-OK A
-                               wire([(150, 30, 110), (100, 37, 100), (60, 12, -40)], r=1.2))      # DC-OK B
-    # mains: inlet -> rocker -> per-PSU fuses -> PSU terminals at the front (brown)
+                               wire([(-120, 30, -88), (-90, 30, -84), (-60, 12, -45)], r=1.2),    # DC-OK A
+                               wire([(120, 30, -88), (90, 30, -84), (60, 12, -45)], r=1.2))       # DC-OK B
+    # mains: inlet -> rocker -> per-PSU fuses -> PSU terminals (all at the rear, short runs)
     p["wire_mains"] = U2.merge(
         wire([(IEC_CX, 20, -112), (175, 30, -104), (120, 32, -104), (0, 32, -104), (-120, 32, -104),
               (-175, 30, -104), (SWITCH_CX, 20, -116)], r=1.8),
-        wire([(SWITCH_CX + 6, 20, -116), (-150, 30, -104), (-78, 30, -80), (-70, 30, 40), (-52, 12, 82)], r=1.8),
-        wire([(SWITCH_CX + 10, 22, -116), (-140, 28, -106), (-78, 28, -84), (60, 28, 40), (52, 12, 82)], r=1.8),
-        wire([(-52, 12, 94), (-75, 20, 104), (-100, 18, 110)], r=1.8),
-        wire([(52, 12, 94), (75, 20, 104), (100, 18, 110)], r=1.8))
+        wire([(SWITCH_CX + 6, 20, -116), (-150, 30, -106), (-80, 30, -102), (-52, 12, -100)], r=1.8),
+        wire([(SWITCH_CX + 10, 22, -116), (-140, 28, -108), (0, 28, -108), (52, 12, -100)], r=1.8),
+        wire([(-52, 12, -88), (-75, 20, -86), (-100, 18, -86)], r=1.8),
+        wire([(52, 12, -88), (75, 20, -86), (100, 18, -86)], r=1.8))
     if dy:
         p = {k: v.moved(Location((0, dy, 0))) for k, v in p.items()}
     return p
