@@ -312,6 +312,7 @@ def wire(points, r=2.6):
 EAR10 = 118.25          # 10" rack hole half-spacing (236.5 mm)
 FANS10_X = (18.0, 76.0)  # 10" UPS: fan over the battery bay, fan over the electronics
 LEDS10_X = (-36.0, -28.0, -20.0)
+BTN10_X = -28.0
 FANS19L_X = (-90.0, -38.0)  # 19" Single UPS half
 JACKS19S_X = (-105.0, -93.0, -81.0)   # 19" Single: DC jacks on our left rear panel
 JACK_Y = (11.0, 30.0)
@@ -322,8 +323,7 @@ HOLES_1U = (6.35 - 1, 38.1 - 1)   # EIA 1U hole heights, minus 1 mm because Y=0 
 def front10():
     """10" UPS front panel – his 10" front outline (254 x 44 x 3, Z 115.2..118.2) with UPS features.
 
-    Two 40 mm fan grilles (his ring style): one over the battery bay, one over the electronics.
-    """
+    Two 40 mm fan grilles (his ring style); the button sits under the three status LEDs."""
     z0, z1 = 115.2, 118.2
     p = rounded_rect_z(0, 21, 254, 44, 3, z0, z1)
     for sx in (-1, 1):
@@ -333,10 +333,12 @@ def front10():
         p -= fan_grille(fx, 21, z0 - 1, z1 + 1)
     p -= rounded_rect_z(-60, 23, 33, 17, 1.5, z0 - 1, z1 + 1)    # 1.3" OLED window
     for x in LEDS10_X:
-        p -= cyl_z(x, 32, 1.7, z0 - 1, z1 + 1)                   # status LEDs (OL / OB / FAULT)
-    p -= cyl_z(-97, 21, 8, z0 - 1, z1 + 1)                       # button, same spot as his
+        p -= cyl_z(x, LED_Y, 1.7, z0 - 1, z1 + 1)                # status LEDs (OL / OB / FAULT)
+    p -= cyl_z(BTN10_X, BTN_Y, 8, z0 - 1, z1 + 1)                 # button under the LEDs
     p += box(-105, 0.5, z0 - 6, 105, 2.5, z0) + box(-105, 38.5, z0 - 6, 105, 40.5, z0)
-    lab = text_z("BATTERY BACKUP", 3.2, -27, 9.5, z1, 0.6)
+    lab = text_z("BATTERY", 4.2, -96, 25, z1, 0.6)
+    t = text_z("BACKUP", 4.2, -96, 17, z1, 0.6)
+    lab = t if lab is None else (lab + t if t is not None else lab)
     return p, lab
 
 
@@ -378,16 +380,27 @@ def front19_left(fans_x=FANS19L_X):
 
 
 FANS19_X = (-159.0, -70.0, 70.0, 159.0)     # symmetric 19" front fans (his right-half positions, mirrored)
-BUTTONS19_X = (-28.5, 28.5)
-LEDS19_L = (-212.0, -204.0, -196.0)
-LEDS19_R = (196.0, 204.0, 212.0)
+END19_X = 204.0          # LED group / button / USB-C column at each end
+LED_Y, BTN_Y = 31.5, 12.0
 FAN19_Z = (113.0, 133.0)
 
 
-def front19_full(buttons=BUTTONS19_X, oled=True, leds=True, label=None, sublabel=None):
+def usbc_cut(cx, cy, z0, z1):
+    return rounded_rect_z(cx, cy, 9.4, 3.6, 1.6, z0, z1)
+
+
+def latch_button(cx, cy, z_face):
+    """16 mm metal latching button: bezel ring proud of the panel + cap."""
+    return cyl_z(cx, cy, 9.5, z_face, z_face + 1.2) - cyl_z(cx, cy, 6.2, z_face + 0.6, z_face + 1.5) \
+        + cyl_z(cx, cy, 6.0, z_face - 20, z_face + 0.9)
+
+
+def front19_full(button=True, usbc=True, oled=True, leds=True, label=None, sublabel=None):
     """One-piece 19" front (Matthew's sheet-metal build), mirror-symmetric about X=0:
-    [ear] LEDs . fan . fan . button | OLED | button . fan . fan . LEDs [ear].
-    Returns (panel, label, ui) where ui is a dict of display/LED/button parts."""
+
+        [ear] LEDs/button . fan . fan | OLED | fan . fan . LEDs/USB-C [ear]
+
+    One button per unit, under the left LED group; a USB-C service port under the right group."""
     z0, z1 = 135.0, 138.0
     p = rounded_rect_z(0, 21, 483.2, 44, 3, z0, z1)
     for sx in (-1, 1):
@@ -396,22 +409,23 @@ def front19_full(buttons=BUTTONS19_X, oled=True, leds=True, label=None, sublabel
     for fx in FANS19_X:
         p -= fan_grille(fx, 21, z0 - 1, z1 + 1)
     ui = {}
-    for bx in buttons:
-        p -= cyl_z(bx, 21, 8, z0 - 1, z1 + 1)
-    if buttons:
-        ui["button"] = None
-        for bx in buttons:
-            b = cyl_z(bx, 21, 7.6, z0 - 3, z1 + 0.7) - cyl_z(bx, 21, 5.5, z1 + 0.2, z1 + 1.3)
-            ui["button"] = b if ui["button"] is None else ui["button"] + b
+    if button:
+        p -= cyl_z(-END19_X, BTN_Y, 8, z0 - 1, z1 + 1)
+        ui["button"] = latch_button(-END19_X, BTN_Y, z1)
+    if usbc:
+        p -= usbc_cut(END19_X, BTN_Y, z0 - 1, z1 + 1)
+        ui["comp_black@usbc"] = box(END19_X - 4.5, BTN_Y - 1.6, z0 - 14, END19_X + 4.5, BTN_Y + 1.6, z0)
+        ui["comp_metal@usbc"] = box(END19_X - 6.5, BTN_Y - 4.5, z0 - 16, END19_X + 6.5, BTN_Y + 4.5, z0 - 2)
     if oled:
         p -= rounded_rect_z(0, 23, 33, 17, 1.5, z0 - 1, z1 + 1)
         for k, v in oled_and_leds(0, 23, z0, (), 30):
             ui[k] = v
     if leds:
-        for side, xs in (("L", LEDS19_L), ("R", LEDS19_R)):
-            for x, key in zip(xs, ("led_g", "led_a", "led_r")):
-                p -= cyl_z(x, 30, 1.7, z0 - 1, z1 + 1)
-                ui[f"{key}@{side}"] = cyl_z(x, 30, 1.5, z0 - 3, z1 + 0.6)
+        for side, sx in (("L", -1), ("R", 1)):
+            for i, key in enumerate(("led_g", "led_a", "led_r")):
+                x = sx * END19_X + (i - 1) * 8
+                p -= cyl_z(x, LED_Y, 1.7, z0 - 1, z1 + 1)
+                ui[f"{key}@{side}"] = cyl_z(x, LED_Y, 1.5, z0 - 3, z1 + 0.6)
     p += box(-216, 0.5, z0 - 4, 216, 2.5, z0) + box(-216, 38.5, z0 - 4, 216, 40.5, z0)
     lab = None
     if label:
@@ -580,9 +594,9 @@ def build_ups10():
     parts["fan_frame"], parts["fan_hub"] = fans[0][0] + fans[1][0], fans[0][1] + fans[1][1]
     parts["panel"], parts["label"] = front10()
     parts["panel@rear"], parts["label@rear"] = rear10(conn[:3], conn[3])
-    for k, v in oled_and_leds(-60, 23, 115.2, LEDS10_X, 32):
+    for k, v in oled_and_leds(-60, 23, 115.2, LEDS10_X, LED_Y):
         parts[k] = v
-    parts["button"] = cyl_z(-97, 21, 7.6, 112.0, 118.9) - cyl_z(-97, 21, 5.5, 118.4, 119.5)
+    parts["button"] = latch_button(BTN10_X, BTN_Y, 118.2)
     return parts, ext, conn
 
 

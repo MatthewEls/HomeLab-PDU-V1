@@ -133,8 +133,10 @@ def build_shelf(dy=0.0, lid=True):
     p["breaker_lever"] = box(165, 14, -138, 175, 26, -135)
     p["plug"] = box(29 - 10.5, 14.0, -132, 29 + 10.5, 25.0, -114)        # XT90 socket body
     p["gx12"] = Pos(57, 19.5, -132) * Cylinder(6, 18, align=(Align.CENTER, Align.CENTER, Align.MIN))
-    p["panel@frontR"], p["label"], _ = U.front19_full(buttons=(), oled=False, leds=False, label="BATTERY PACK",
-                                                    sublabel="6S5P LiFePO4  19.2V  576Wh")
+    # shelf: one button (BMS master on/off) under the left LEDs (state of charge); right LEDs = BMS status
+    p["panel@frontR"], p["label"], ui = U.front19_full(usbc=False, oled=False, label="BATTERY PACK",
+                                                     sublabel="6S5P LiFePO4  19.2V  576Wh")
+    p.update(ui)
     shelf_fans = [fan40(fx, 21, 121.0, 131.0) for fx in U.FANS19_X]            # 4 x 40x10 mm, symmetric
     p["fan_frame"] = merge(*[f[0] for f in shelf_fans])
     p["fan_hub"] = merge(*[f[1] for f in shelf_fans])

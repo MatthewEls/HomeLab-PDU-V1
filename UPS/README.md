@@ -358,14 +358,23 @@ connectors before printing.
 Every 19" front in Matthew's build is **one piece** (sheet metal, no print-bed split) and
 **mirror-symmetric** about the centre:
 
-`[ear] LEDs · fan · fan · button | OLED | button · fan · fan · LEDs [ear]`
+`[ear] LEDs over BUTTON · fan · fan | OLED | fan · fan · LEDs over USB-C [ear]`
 
 - **Fans:** ±70 and ±159mm, which are his right-half fan positions mirrored. They line up vertically
   between the 2U top unit and the shelf.
-- **Buttons:** ±28.5mm. Left is PDU power (his Q1); right is UPS.
-- **OLED:** centred.
-- **LEDs:** three at each end. Left: PSU A, PSU B, battery. Right: on-line, on-battery, fault.
-- **Battery shelf:** the same fan positions, with the label centred and no buttons, display or LEDs.
+- **One button per unit**, under the left LED group (16mm latching-style metal button, short body so
+  it clears the PSU and pack).
+  - **Controller units** (19" Single, 2U top): short press shows the status on the OLED; hold 3s
+    for soft power on/off of the whole unit (outputs, charging, backup); hold 10s to force everything
+    off.
+  - **Battery shelf:** BMS master on/off, i.e. a battery isolation/wake switch.
+- **LEDs at each end:**
+  - Controller units, left: PSU A, PSU B, battery. Right: on-line, on-battery, fault.
+  - Shelf, left: charge level. Right: BMS charge, discharge, fault.
+- **USB-C service port** under the right LEDs on the controller units: ESP32-S3 USB for firmware
+  and the serial console. The shelf has none there.
+- **OLED:** centred on the controller units. The shelf has a centred label instead.
+- **10" UPS unit:** follows the same rule, with the button under its three LEDs.
 - **Upstream printed track:** keeps his two-half fronts with the edits in `his_mods/`.
 
 ![2U front, straight on](renders/19in_2U-Front-Straight.png)
@@ -441,7 +450,7 @@ MQTT with Home Assistant discovery, NUT) and Wi-Fi as a fallback.
 | All USB-C ports (whole PDU) | LM5069 hot-swap on the UPS output | bus current and power (INA228) |
 | Each DC jack | TPS1663 eFuse per port on the DC board | per-port current |
 | Battery backup on/off | BQ25822 `EN_REV` (backup) and `CE` (charging) over I²C; BMS charge/discharge FETs over the BMS UART | battery V/I, SoC, cell voltages, temperatures |
-| Whole system | Soft power-off: all outputs off, charger and backup off, fans idle. The ESP stays alive on standby so it can be switched back on remotely. The front button does the same locally | — |
+| Whole system | Soft power-off: all outputs off, charger and backup off, fans idle. The ESP stays alive on standby so it can be switched back on remotely. Locally: hold the front button 3s (10s forces everything off) | — |
 | Fans | PWM per fan group | tach |
 
 - **Hard off:** removing mains is the IEC switch(es); for the battery, it's the shelf breaker or BMS
