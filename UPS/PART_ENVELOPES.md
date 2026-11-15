@@ -1,0 +1,42 @@
+# Part envelopes (for locking the shells)
+
+Mechanically significant off-the-shelf parts, with the best dimensions found so far.
+
+**Confidence levels:**
+- ✅ manufacturer datasheet
+- ⚠️ retailer listing or conflicting sources: measure a sample before freezing
+- ❓ not found
+
+| Part | Use | Envelope (mm) | Mounting / cut-out | Conf. | Source |
+|---|---|---|---|---|---|
+| Mean Well **HRP-450-24** | 19" 2U (×2), 10" deep version | Body 218 × 105 × 41. Terminals at **both ends**: AC in +12 max, DC out +18 max, so **248 overall** | 4 × M4 bottom (152.4 pitch), 8 × M4 sides. Fan at the **AC end**; air flows **out of the AC end**. Fan on at 20 ± 10% load or 50°C. CN100: DC-OK, GND, +S, -S | ✅ | Mean Well HRP-450-SPEC (2026-04-03) |
+| Mean Well **HRP-300-24** | 10" original-depth version | Body 199 × 105 × 41; terminal block at one end (+17 max), so ≈ 216 overall | 4 × M4 bottom (168.5 pitch). Fan at the end **opposite the terminals**; air flows terminal end → fan end. Fan on at 35 ± 15% load or 50°C | ✅ | Mean Well HRP-300-SPEC (2026-04-03) |
+| Noctua **NF-A4x20 PWM** | 40mm chassis fans | 40 × 40 × 20 (22 with pads) | 32 × 32 hole pitch. 9.4 m³/h, 2.26 mmH₂O, 14.9 dB(A) | ✅ | noctua.at spec page |
+| Noctua **NF-A4x10 PWM** | 10mm fans where depth is short | 40 × 40 × 10 | 32 × 32 | ⚠️ specs not retrieved | — |
+| Amass **XT90E-M** | battery / bank power | ≈ 42 × 22.8 × 15.1 | 2 × Ø3.2, **32.4 pitch** | ⚠️ one retailer | Maplin listing |
+| Amass **XT60E-M** | 24V links (10") | ≈ 27.1 × 9.1 × 16.7 | M2.5 or M3 (sources conflict); pitch not found | ⚠️ | retailer listings |
+| **GX12** 4/7-pin panel socket | CTRL, bank bus | M12 thread | **Ø12** hole; depth behind panel not found | ⚠️ | listings |
+| Schurter **4301** C14 inlet (+fuse) | mains inlet | snap-in | cut-out ≈ **27.6 × 31.6** for a 2.0mm panel (variant-specific; pick the variant for 1.5mm steel) | ⚠️ depth not found | DigiKey 4301.2063 |
+| 1.3" OLED **I²C** (SH1106) | front display | PCB 35.6 × 33 × 6.2 | 4 × Ø2.5 at **30.5 × 28** | ✅ (Adafruit board) | adafruit.com |
+| 16mm latching button + LED ring | front button | Ø16 hole, M16 × 1 thread | rear depth not found (typ. 30–40, short-body ≈ 20) | ⚠️ | listings |
+| JK BMS **B1A8S10P / B2A8S20P** (4–8S) | bank BMS (off-the-shelf) | **153 × 126–136 × 17.6** | — | ✅ (JK manual) | JK manual |
+| Coolgear **CG-PD140UM-PCBA** | 140W EPR port (ready board) | 12–24V DC in, buck-boost, 28V 5A EPR | size not retrieved | ⚠️ | coolgear.com |
+| LiFePO4 **32700** 6Ah | cells | Ø32.2 × 70.5 (with tab), ≈ 140g | 3C continuous | ⚠️ pick a named cell | vendor datasheets |
+
+## What this means for the shell
+
+1. **Depth for the HRP-450 is about 300mm.** It's 248mm with both terminal blocks, plus room to bend
+   the AC and heavy DC wires at both ends (≈ 15–20mm each), plus the panels. That applies to the
+   **19" 2U** (his 270mm isn't enough) and the **10" deep** version. The **10" original-depth**
+   version keeps his 230.5mm with the HRP-300 (≈ 216mm overall).
+2. **HRP-450 airflow.** To keep the PSU fans at the front (his convention), the HRP-450 goes in
+   **AC end forward** and **DC end at the rear**. The mains runs from the rear inlet along the side
+   in sleeving to the front terminals. The DC end at the rear sits close to the boards and outputs.
+3. **The off-the-shelf 4–8S JK BMS is too big** (153 × 126mm). It doesn't fit beside a 12-cell pack
+   in a 10" unit. Options:
+   - integrate the BMS on our **bank board** (e.g. TI BQ76942, 3–10S, protection, balancing,
+     coulomb counting, I²C straight to the ESP32-C3); or
+   - find a smaller 6S UART BMS (Daly class).
+4. **Measure samples before freezing:** the XT60E-M, GX12, 16mm button, C14 inlet variant and 32700
+   cell + holder all have conflicting or missing figures. A small sample order (a few of each) settles
+   them in an afternoon with calipers.

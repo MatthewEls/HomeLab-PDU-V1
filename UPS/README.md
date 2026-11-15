@@ -11,6 +11,27 @@ This is a derivative of the HomeLab PDU and is released under the same licence, 
 
 ---
 
+## Locked decisions (2026-11-15), shell phase
+
+1. **2U single chassis with an internal shelf** for both 19" and 10". The PSU and electronics
+   compartment sits on top, the battery compartment below, and the shelf is a heat/fire barrier.
+   The 2U ears allow 6 rack screws per side. Expansion banks still chain below.
+2. **10" in two versions:** his original depth (230.5mm) with the HRP-300, and a deeper version
+   (≈ 300mm) with the **HRP-450**. The 19" uses **2 × HRP-450**, which also needs ≈ 300mm depth (see
+   `PART_ENVELOPES.md`).
+3. **USB-C mix:** 1 × 140W (PD 3.1 EPR, 28V 5A, needs buck-boost from 24V), 3 × 65W, 1 × 30W.
+4. **Chassis fans stay 40mm.** The PSUs keep their built-in fans at the front, as in his design.
+5. **Temperature sensors in every zone:** inlet, each PSU, electronics, exhaust, each battery
+   compartment and each bank. They drive fan curves, alarms and a history in the UI.
+6. **Order of work:** part envelopes → lock the shells and panel cut-outs → board outlines →
+   PCBs → firmware.
+7. **Purpose:** built for Matthew, with all files handed to ShrikeLab to share (CERN-OHL-S, credit
+   kept).
+
+Real part dimensions and their sources: [`PART_ENVELOPES.md`](PART_ENVELOPES.md).
+
+---
+
 ## 0. Main version (Matthew's build), 19" 2U
 
 **Top 1U: PDU-UPS. Bottom 1U: battery shelf.** All bent sheet metal, powder coated.
