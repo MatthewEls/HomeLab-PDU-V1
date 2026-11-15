@@ -30,11 +30,12 @@ This is a derivative of the HomeLab PDU and is released under the same licence, 
   1. charging is paused first;
   2. then AUX and USB-A ports;
   3. then USB-C ports, from the bottom of a user-set priority list, until the load fits.
-- **Mains input, configurable per build:**
-  - **Dual input:** IEC A → PSU A and IEC B → PSU B, so each can sit on a different circuit or UPS.
-  - **Single input:** IEC A, fused, is wired internally to both PSUs (≈ 3.2A at 230V in total), and a
-    blank plate covers the IEC B opening.
-  - **Never link the two inlets.** The pins of the unused inlet would be live.
+- **Mains input: single.** One IEC C14 inlet with fuse and switch, split internally to both PSUs
+  (≈ 3.2A at 230V in total).
+  - Each PSU has its own **T3.15A fuse** on its mains feed, so a fault in one PSU blows only its own
+    fuse and the other keeps running.
+  - The inlet fuse is sized above both together (T6.3A).
+  - Redundancy therefore covers a **PSU failure**, not a mains failure. The battery covers mains failure.
 
 ### Outputs (all on one side of the rear)
 
@@ -48,10 +49,10 @@ Every output can be switched by the ESP, along with battery backup and the whole
 
 ### Rear layout (seen from behind)
 
-`[ AC A | vents | AC B ]  BATTERY · BMS · LAN   ||   DC ×6 · USB-A ×5 · USB-C ×5`
+`[ vents | AC IN ]  BATTERY · BMS · LAN   ||   DC ×6 · USB-A ×5 · USB-C ×5`
 
 **Inputs on one side, outputs on the other.** The PSUs sit behind the inputs, with their terminals
-next to their IEC inlets. The electronics (output board, UPS board, DC board) sit behind the outputs.
+next to the inlet. The electronics (output board, UPS board, DC board) sit behind the outputs.
 
 ### Front
 - One-piece symmetric front: 4 fans at ±70/±159mm and the OLED centred.
@@ -561,7 +562,7 @@ here; next step is the offline JLC parts database).
 | Port switches | TI TPS1663 eFuse (60V, 6A, current monitor) | 6 DC ports + 5 USB-C ports (smart PDU board) | |
 | PSU sharing | ADI LTC4370 two-supply diode-OR current-balancing controller + 2 × N-FET pairs | Main version: PSU A + PSU B share the load | Replaces the 2 × LM74700 |
 | USB-A 5V | 5V / 12A buck from 24V (e.g. TI TPS566242 class, or 2 × 6A) + TPS2553 USB power switch per port + TPS2514 charge-detect | 5 × USB-A, 2.4A each | |
-| Mains (single-input build) | IEC C14 with fuse and switch; blank plate for the second opening | | Internal split to both PSUs |
+| Mains | IEC C14 inlet with fuse holder (T6.3A) and switch; 2 × T3.15A inline fuses, one per PSU | Single input, split internally to both PSUs | |
 | Barrel jacks | 5.5 × 2.1mm panel jack, M8 (DC-099 style) | Identical for all 6 ports; stickers mark the voltage | Check the current rating ≥ 5A |
 | Fans | Noctua NF-A4x20 PWM (units), NF-A4x10 PWM (battery shelf) | Cooling requirement R13 | |
 

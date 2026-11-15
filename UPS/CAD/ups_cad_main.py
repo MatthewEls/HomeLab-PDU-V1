@@ -12,9 +12,9 @@ Top 1U, top view (front at the bottom of the page):
 
 - Two HRP-300-24 PSUs side by side, current-balanced through an LTC4370 diode-OR controller:
   ~600 W usable with both, ~300 W with one (firmware sheds the lowest-priority outputs).
-- Mains: dual-input (IEC A -> PSU A, IEC B -> PSU B) or single-input (IEC A feeds both, blank
-  plate over IEC B). The two inlets are never linked.
-- Rear, seen from behind: INPUTS on the left (IEC A, IEC B, battery XT90, BMS GX12, LAN),
+- Mains: single input. One fused + switched IEC C14 inlet, split internally to both PSUs, each
+  PSU behind its own T3.15A fuse so a PSU fault doesn't take the other one down.
+- Rear, seen from behind: INPUTS on the left (AC IN, battery XT90, BMS GX12, LAN),
   OUTPUTS on the right (5 x USB-C, 5 x USB-A, 6 x barrel).
 
 Run after ups_cad.py / his_panel_mods.py / ups_cad_2u.py:
@@ -36,7 +36,7 @@ PSU_A_X, PSU_B_X = -58.0, 82.0              # PSU min-X; each is 137 wide
 USBC_X0, USBC_PITCH = -205.0, 17.3          # his XPM52C modules, 5 in a row (his 86.6 mm window)
 USBA_COLS = (-110.0, -95.0, -80.0)          # 5 x USB-A: 3 over 2
 BARREL_X = (-66.0, -54.0, -42.0)            # 6 x barrel: 2 rows of 3 (5.5 x 2.1, M8)
-IEC_A_X, IEC_B_X = 50.0, 150.0              # IEC window min-X (60 x 34.5, his size), behind each PSU
+IEC_X = 150.0                               # single IEC inlet (fused + switched) window min-X, 60 x 34.5
 RJ45_X, GX12_X, XT90_X = -18.0, 2.0, 25.0   # inputs side, left of IEC A (seen from the front)
 
 
@@ -59,15 +59,14 @@ def main_rear():
     c += rj45_cut(RJ45_X, 20.5, z0 - 1, z1 + 1)
     c += cyl_z(GX12_X, 20.5, 6.1, z0 - 1, z1 + 1)
     c += xt90_cut(XT90_X, 20.5, z0 - 1, z1 + 1)
-    for x0 in (IEC_A_X, IEC_B_X):
-        c += rounded_rect_z(x0 + 30, 22.0, 60.0, 34.5, 2.0, z0 - 1, z1 + 1)
-        for sx in (-1, 1):
-            c += cyl_z(x0 + 30 + sx * 34, 22.0, 1.65, z0 - 1, z1 + 1)
-    c += hex_field(112, 146, 5, 37, 3.6, 1.8, z0 - 1, z1 + 1)
+    c += rounded_rect_z(IEC_X + 30, 22.0, 60.0, 34.5, 2.0, z0 - 1, z1 + 1)
+    for sx in (-1, 1):
+        c += cyl_z(IEC_X + 30 + sx * 34, 22.0, 1.65, z0 - 1, z1 + 1)
+    c += hex_field(42, 140, 5, 37, 3.6, 1.8, z0 - 1, z1 + 1)          # PSU exhaust where IEC B was
     p -= c
     labs = None
     for t, x in (("USB-C", USBC_X0 + 2 * USBC_PITCH), ("USB-A", -95.0), ("DC", -54.0), ("LAN", RJ45_X),
-                 ("BMS", GX12_X), ("BATTERY", XT90_X), ("AC A", IEC_A_X + 30), ("AC B", IEC_B_X + 30)):
+                 ("BMS", GX12_X), ("BATTERY", XT90_X), ("AC IN", IEC_X + 30)):
         tt = text_rear(t, 2.8, x, 38.5, z0, 0.5)
         labs = tt if labs is None else labs + tt
     return p, labs
@@ -107,9 +106,10 @@ def build_main(dy=0.0, lid=True):
     p["comp_black@jacks"], p["comp_metal@jacknuts"] = jb, jn
     # input-side panel parts: IEC inlets + switches, XT90, GX12, RJ45
     iec = sw = None
-    for x0 in (IEC_A_X, IEC_B_X):
-        iec = U2.merge(iec, box(x0 + 2, 5, -137, x0 + 36, 37, -120) - box(x0 + 7, 11, -138, x0 + 31, 31, -134))
-        sw = U2.merge(sw, box(x0 + 42, 13, -137.5, x0 + 56, 29, -128))
+    x0 = IEC_X        # single inlet; internal split with a T3.15A fuse per PSU
+    iec = box(x0 + 2, 5, -137, x0 + 36, 37, -120) - box(x0 + 7, 11, -138, x0 + 31, 31, -134)
+    sw = box(x0 + 42, 13, -137.5, x0 + 56, 29, -128)
+    p["fuse@psu"] = box(60, 2, -118, 80, 14, -108) + box(95, 2, -118, 115, 14, -108)
     p["breaker"], p["breaker_lever"] = iec, sw
     p["plug"] = box(XT90_X - 10.5, 14.0, -132, XT90_X + 10.5, 25.0, -114)
     p["gx12"] = Pos(GX12_X, 20.5, -132) * Cylinder(6, 18, align=(Align.CENTER, Align.CENTER, Align.MIN))
