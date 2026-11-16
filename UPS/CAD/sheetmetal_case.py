@@ -135,12 +135,10 @@ def variant_19():
         display=("wvs4.3", 0.0, C.SCREEN_Y),
         psus=[(C.PSU_A_X + C.PSU_W / 2, C.PSU_Z_FRONT - 218.0, 63.5, 152.4, 32.8),       # cx, DC-end z, cross, pitch, offset
               (C.PSU_B_X + C.PSU_W / 2, C.PSU_Z_FRONT - 218.0, 63.5, 152.4, 32.8)],
-        board_holes=[(x, z) for x in (-102.0, 102.0) for z in (-89.0, -35.0)] +
-                    [(x, z) for x in (-102.0, -38.0) for z in (-19.0, 49.0)] +
-                    [(x, z) for x in (-102.0, 102.0) for z in (-144.0, -101.0)],
-        grommet=(-20.0, -120.0, 20.0, -100.0),
+        board_holes=C.mount_holes()["shelf"], floor_holes=C.mount_holes()["floor"],
+        grommet=C.GROMMET19,
         holder_holes=[(x, z) for x in (-200.0, -110.0, -20.0, 100.0) for z in (-118.0, -45.0, 30.0, 98.0)],
-        front_tabs=[(-193.0, 10.0), (-118.5, 14.0), (118.5, 14.0), (193.0, 10.0)],
+        front_tabs=[(-190.5, 7.0), (-118.5, 14.0), (118.5, 14.0), (190.5, 7.0)],          # clear of fans and LEDs
     )
 
 
@@ -159,9 +157,11 @@ def variant_10(depth):
         front_plate=lambda: T10.front(zf)[0], rear_plate=lambda: T10.rear(zr, depth)[0],
         fan_xy=[(sx * T10.FAN_X, y) for sx in (-1, 1) for y in (T10.TOP_Y, T10.BOT_Y)],
         display=("2.8p", 0.0, T10.SCR_Y),
-        psus=[psu], board_holes=board, grommet=(-30.0, zr + 20, -10.0, zr + 40),
+        psus=[psu], board_holes=board, floor_holes=T10.mount_holes(depth)["floor"],
+        grommet=(T10.GROMMET10[0], T10.GROMMET10[1], T10.GROMMET10[2], T10.GROMMET10[3]),
         holder_holes=[(x, zr + z) for x in (-95.0, -30.0, 35.0) for z in (25.0, 100.0, 175.0) if zr + z < zf - 30],
-        front_tabs=[(-100.0, 8.0), (100.0, 8.0)],
+        front_tabs=[(-77.3, 7.0), (77.3, 7.0)],
+        rear_top_gaps=[(78.0, 98.0)],                    # notch in the rear top return for the mains rocker body                                         # between fans and button/LEDs
     )
 
 
@@ -221,7 +221,13 @@ def build_parts(v):
     L = 10.0
     rh_x = [(u, 5.5, 3.4) for u in (-xi * 0.6, 0.0, xi * 0.6)]
     rh_y = [(u, 5.5, 3.4) for u in (20.0, yt - 20.0)]
-    rp.flange("top", L, rx0 + L, rx1 - L, holes=rh_x).flange("bottom", L, rx0 + L, rx1 - L, holes=rh_x)
+    spans = [(rx0 + L, rx1 - L)]
+    for (gx0, gx1) in v.get("rear_top_gaps", []):          # world x -> local x = -world x
+        lo, hi = -gx1, -gx0
+        spans = [seg for (a, b) in spans for seg in ((a, min(b, lo)), (max(a, hi), b)) if seg[1] - seg[0] > 5]
+    for (a, b) in spans:
+        rp.flange("top", L, a, b, holes=[h for h in rh_x if a + 4 < h[0] < b - 4])
+    rp.flange("bottom", L, rx0 + L, rx1 - L, holes=rh_x)
     rp.flange("left", L, ry0 + L, ry1 - L, holes=rh_y).flange("right", L, ry0 + L, ry1 - L, holes=rh_y)
     parts.append((rp, lambda s, zr=zr: s.rotate(Axis.Y, 180).moved(Location((0, 0, zr)))))
     # 3. BASE TRAY (1.5): floor + both walls
@@ -230,6 +236,8 @@ def build_parts(v):
         floor -= cyl_z(fx, fz, 2.1, -5, 5)                                # rubber feet (M4 PEM nuts)
     for (hx, hz) in v["holder_holes"]:
         floor -= cyl_z(hx, hz, 1.7, -5, 5)                                # cell holders (M3)
+    for (hx, hz) in v["floor_holes"]:
+        floor -= cyl_z(hx, hz, 2.1, -5, 5)                                # board standoffs / brackets (PEM SO-M3)
     for u in (-xi * 0.6, 0.0, xi * 0.6):
         floor -= cyl_z(u, zr + 5.5, 2.1, -5, 5)                           # rear-panel bottom return (PEM S-M3)
     tray = Part("03_base_tray", tt, floor, notes="U-section; PEM nuts for lid, shelf, rear brackets, panels")
@@ -266,12 +274,11 @@ def build_parts(v):
         sh -= cyl_z(bx, -bz, 2.1, -5, 5)                                  # PEM SO-M3 board standoffs
     g = v["grommet"]
     sh -= box(g[0], -g[3], -5, g[2], -g[1], 5)
-    sp = Part("05_shelf", ts, sh, notes="carries the PSUs and boards; heat/fire barrier over the battery")
+    sp = Part("05_shelf", ts, sh, notes="carries the PSUs and boards; heat/fire barrier over the battery; "
+                                          "side flanges only (the battery compartment needs the front and rear edges clear)")
     sh_holes = [(-z, 7.0, 3.4) for z in shelf_z]
     sp.flange("left", 15.0, -z1s + 15, -z0s - 15, holes=sh_holes)
     sp.flange("right", 15.0, -z1s + 15, -z0s - 15, holes=sh_holes)
-    sp.flange("top", 15.0, -xi + 16, xi - 16)        # local top = world front edge
-    sp.flange("bottom", 15.0, -xi + 16, xi - 16)     # world rear edge
     parts.append((sp, lambda s, sy=sy: s.rotate(Axis.X, -90).moved(Location((0, sy + ts, 0)))))
     # 6. REAR RACK BRACKETS (1.5, qty 2): slotted plate on the wall + rack flange with 2U slots
     tb = 1.5

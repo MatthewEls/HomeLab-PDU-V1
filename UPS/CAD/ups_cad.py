@@ -340,6 +340,23 @@ def wire(points, r=2.6):
     return sweep(prof, path)
 
 
+def harness(points, r=2.6):
+    """A routed cable: straight runs between the waypoints with a rounded bend at each one. Unlike
+    wire() (a spline), it never bulges past its waypoints, so it can be clash-checked."""
+    from build123d import Sphere, Vector
+    out = None
+    for a_, b_ in zip(points[:-1], points[1:]):
+        va, vb = Vector(*a_), Vector(*b_)
+        d = vb - va
+        if d.length < 1e-6:
+            continue
+        seg = Plane(origin=va, z_dir=d) * Cylinder(r, d.length, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        out = seg if out is None else out + seg
+    for p_ in points[1:-1]:
+        out += Pos(*p_) * Sphere(r)
+    return out
+
+
 # ---------------------------------------------------------------- panels (our new parts)
 EAR10 = 118.25          # 10" rack hole half-spacing (236.5 mm)
 FANS10_X = (-47.5, 47.5)  # 10": his fan positions (symmetric), shared by the PDU and the UPS unit

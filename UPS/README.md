@@ -24,7 +24,7 @@ This is a derivative of the HomeLab PDU and is released under the same licence, 
    (≈ 300mm) with the **HRP-450**. The 19" uses **2 × HRP-450**, which also needs ≈ 300mm depth (see
    `PART_ENVELOPES.md`).
 3. **USB-C mix:** 1 × 140W (PD 3.1 EPR, 28V 5A, needs buck-boost from 24V), 3 × 65W, 1 × 30W.
-4. **Chassis fans stay 40mm.** The PSUs keep their built-in fans at the front, as in his design.
+4. **Chassis fans: Noctua NF-A4x20 (40 × 40 × 20) everywhere,** the fan in his original design. The PSUs keep their built-in fans at the front, as in his design.
 5. **Temperature sensors in every zone:** inlet, each PSU, electronics, exhaust, each battery
    compartment and each bank. They drive fan curves, alarms and a history in the UI.
 6. **Order of work:** part envelopes → lock the shells and panel cut-outs → board outlines →
@@ -39,7 +39,7 @@ This is a derivative of the HomeLab PDU and is released under the same licence, 
    | Unit | Default screen | Alternatives |
    |---|---|---|
    | 19" 2U | **Waveshare ESP32-S3-Touch-LCD-4.3** (800×480, 5-point touch, its own ESP32-S3 + PSRAM), centred | 1.9" bar, top or bottom centre; (5.0" bare panel considered, too big as a Waveshare board) |
-   | 10" 2U | **2.8" 240×320 IPS**, portrait, centred | 1.9" bar, top or bottom centre |
+   | 10" 2U | **Waveshare ESP32-S3-Touch-LCD-2.8** (240×320, touch, its own ESP32-S3), portrait, centred | 1.9" bar, top or bottom centre |
    | 1U units | **1.9" 170×320 IPS bar** | — |
 
    **Mounting:**
@@ -756,7 +756,7 @@ here; next step is the offline JLC parts database).
 | USB-A 5V | 5V / 12A buck from 24V (e.g. TI TPS566242 class, or 2 × 6A) + TPS2553 USB power switch per port + TPS2514 charge-detect | 5 × USB-A, 2.4A each | |
 | Mains | IEC C14 inlet with fuse holder (T6.3A) and switch; 2 × T3.15A inline fuses, one per PSU | Single input, split internally to both PSUs | |
 | Barrel jacks | 5.5 × 2.1mm panel jack, M8 (DC-099 style) | Identical for all 6 ports; stickers mark the voltage | Check the current rating ≥ 5A |
-| Fans | Noctua NF-A4x20 PWM (19" units), NF-A4x10 PWM (10" UPS, 10" banks, 19" battery shelf) | Cooling requirement R13 | |
+| Fans | **Noctua NF-A4x20 PWM everywhere** (decided 2026-11-16: his fan, one part for all versions) | Cooling requirement R13 | The 10mm NF-A4x10 is dropped; the 1U layouts that used it (10" bank at his 230.5mm depth, 19" shelf) need re-checking |
 | Bank board (each bank) | Ideal diode (LM74700 + FET, discharge), current-limited charge switch (~5A), ESP32-S3-MINI-1, CAN transceiver (e.g. TCAN1042), auto-termination | Daisy-chained expansion banks | One per bank |
 | Bank connectors | XT90 panel IN/OUT, GX12-7 IN/OUT (CAN H/L, GND, chain-ID, wake, 2 spare) | | |
 

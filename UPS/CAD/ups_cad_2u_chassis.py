@@ -22,10 +22,11 @@ from pathlib import Path
 from build123d import Align, Axis, Cylinder, Location, Pos, Rot, export_step, fillet
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import boards_2u as B  # noqa: E402
 import ups_cad as U  # noqa: E402
 import ups_cad_2u as U2  # noqa: E402
 import detail_parts as D  # noqa: E402
-from ups_cad import box, cyl_z, fan40, fan_grille, hex_field, rounded_rect_z, slot_z, text_rear, text_z, wire  # noqa: E402
+from ups_cad import box, cyl_z, fan40, fan_grille, hex_field, rounded_rect_z, slot_z, text_rear, text_z, wire, harness  # noqa: E402
 
 # ---------------------------------------------------------------- chassis dimensions
 T_SHEET, T_LID = 1.5, 1.2
@@ -44,6 +45,26 @@ PSU_AX = PSU_A_X + PSU_W / 2                             # -166.9
 SCREEN_Y = 43.0                                          # Waveshare ESP32-S3-Touch-LCD-4.3, centred (chosen)
 FAN_COLS = (-PSU_AX, 90.0)                               # |X| of the fan / grille columns: 166.9, 90
 TOP_Y, BOT_Y = 64.0, 21.0                                # centre heights of top / bottom rows
+# board placements (INTERCONNECT.md): PWR across the rear middle, CTRL standing behind the RJ45,
+# IO along the rear, DC and PD140 in the middle, BANK beside the pack
+PWR_X0, PWR_Z0 = -65.0, -92.0                            # 130 along X, 54 along Z
+CTRL_XB = 88.0                                           # CTRL board plane x 86.4..88; parts face +X (RJ45 at
+                                                         # x 88..104), leaving a 10 mm cable channel along PSU B
+IO_XZ = (-105.0, -147.0, 86.0, -98.0)                    # x0, z0, x1, z1
+DC_XZ = (-105.0, -22.0, -35.0, 52.0)
+PD140_XZ = (-25.0, -22.0, 40.0, 30.0)
+BANK_X0, BANK_Z0 = 140.0, -105.0                         # 54 along X, 100 along Z
+GROMMET19 = (-20.0, -36.0, 20.0, -24.0)                  # shelf grommet between PWR and the DC/PD140 boards
+
+
+def mount_holes():
+    """World (x, z) holes for board standoffs/brackets: shelf (top compartment) and floor (battery)."""
+    shelf = B._corner_holes(PWR_X0, PWR_Z0, PWR_X0 + 130, PWR_Z0 + 54)
+    for (x0, z0, x1, z1) in (IO_XZ, DC_XZ, PD140_XZ):
+        shelf += B._corner_holes(x0, z0, x1, z1)
+    shelf += B.ctrl_standing(CTRL_XB, Z_REAR + 3.0, Y2, TOP_Y, facing=1)[1]
+    floor = B._corner_holes(BANK_X0, BANK_Z0, BANK_X0 + 54, BANK_Z0 + 100)
+    return {"shelf": shelf, "floor": floor}
 
 U.COL.update({
     "chassis": dict(color="#2f343a", metal=0.45, rough=0.5),
@@ -131,7 +152,7 @@ def front_2u(screen="wvs4.3"):
 USBC_X0, USBC_PITCH = -91.6, 17.3          # 5 x USB-C: 140 W | 65 | 65 | 65 | 30
 USBA_COLS = (8.0, 23.0, 38.0)
 BARREL_X = (55.0, 67.0, 79.0)
-RJ45_X = 98.0
+RJ45_X = 96.0
 IEC_X, ROCKER_X = 196.0, -197.0
 BAT_XT90_X, BAT_GX12_X = 103.0, 76.0       # bank chain positions (same as the 19" banks)
 
@@ -189,7 +210,7 @@ def chassis():
             walls -= box(sx * (X_IN + 3) - 4, Y2 + 8, -60 + i * 14, sx * (X_IN - 3) + 4, Y2 + 30, -54 + i * 14)
     lid = box(-X_IN - T_SHEET, Y_TOP, Z_REAR, X_IN + T_SHEET, Y_TOP + T_LID, Z_FRONT)
     shelf = box(-X_IN, SHELF_Y, Z_REAR + 4, X_IN, Y2, Z_FRONT - 22)
-    shelf -= box(-20, SHELF_Y - 1, -120, 20, Y2 + 1, -100)        # grommet: internal battery bus to the top
+    shelf -= box(GROMMET19[0], SHELF_Y - 1, GROMMET19[1], GROMMET19[2], Y2 + 1, GROMMET19[3])        # grommet: internal battery bus to the top
     br = None
     for sx in (-1, 1):                                   # rear rack-support brackets (slotted, adjustable)
         b = box(sx * (X_IN + T_SHEET), 8, Z_REAR + 10, sx * (X_IN + T_SHEET + 3), Y_TOP - 8, Z_REAR + 90)
@@ -213,8 +234,8 @@ def build(lid=True, screen="wvs4.3"):
     p["fan_frame@top"] = top_fans[0][0] + top_fans[1][0]
     p["fan_hub@top"] = top_fans[0][1] + top_fans[1][1]
     up = Location((0, Y2, 0))
-    for k, v in U.main_pcb(-105.0, -92.0, 105.0, -32.0, along="x", connectors=False).items():       # UPS board
-        p[k + "@ups"] = v.moved(up)
+    p.update(B.pwr(PWR_X0, PWR_Z0, Y2, along="x")[0])                                         # PWR (shared)
+    p.update(B.ctrl_standing(CTRL_XB, Z_REAR + 3.0, Y2, TOP_Y, facing=1)[0])                          # CTRL behind the RJ45
     for k, v in U.dc_out_board(-105.0, -22.0, -35.0, 52.0).items():                                  # DC board
         p[k + "@dcb"] = v.moved(up)
     p["pcb@pd140"] = box(-25, Y2 + 5, -22, 40, Y2 + 6.6, 30)                                         # 140 W PD (buck-boost)
@@ -222,7 +243,7 @@ def build(lid=True, screen="wvs4.3"):
     p["comp_cap@pd140"] = U2.merge(*[Pos(12 + i * 11, Y2 + 6.6, 15) * Rot(-90, 0, 0) * Cylinder(5, 11, align=(Align.CENTER, Align.CENTER, Align.MIN))
                                     for i in range(2)])
     # output board along the rear: 5 USB-C (140/65/65/65/30), 5 USB-A; barrels + RJ45 on the panel
-    p["pcb@out"] = box(-105, Y2 + 5, -147, 105, Y2 + 6.6, -98)
+    p["pcb@out"] = box(*IO_XZ[:1], Y2 + 5, IO_XZ[1], IO_XZ[2], Y2 + 6.6, IO_XZ[3])
     for i in range(5):                                                   # USB-C modules, standing at the rear
         for k, v in D.xpm52c_module(USBC_X0 + i * USBC_PITCH, TOP_Y, -147.0).items():
             p[f"{k}@pd{i}"] = v
@@ -230,7 +251,6 @@ def build(lid=True, screen="wvs4.3"):
                                     *[box(x + 0.9, TOP_Y - 11.3, -147, x + 14.1, TOP_Y - 4.7, -131) for x in USBA_COLS[:2]])
     jb, jn = U.barrel_jacks(BARREL_X, (TOP_Y - 9.5, TOP_Y + 9.5), Z_REAR, Z_REAR - 3)
     p["comp_black@jacks"], p["comp_metal@jacknuts"] = jb, jn
-    p["comp_metal@rj45"] = box(RJ45_X - 8, TOP_Y - 6.8, -147, RJ45_X + 8, TOP_Y + 6.8, -126)
     p["breaker"] = box(IEC_X - 13, TOP_Y - 15, -153, IEC_X + 13, TOP_Y + 15, -130)
     p["breaker_lever"] = box(ROCKER_X - 13, TOP_Y - 9, -154, ROCKER_X + 13, TOP_Y + 9, -132)
     # front: screen module, button, LEDs, USB-C
@@ -242,22 +262,30 @@ def build(lid=True, screen="wvs4.3"):
         p[k + ("@disp" if "@" not in k else "")] = v
     r, rl = rear_2u()
     p["panel@rear"], p["label@rear"] = r, rl
-    # wiring (representative): PSU DC ends -> UPS board; mains inlet -> rocker -> PSU AC ends (front)
-    p["wire_red"] = U2.merge(wire([(-140, Y2 + 20, -125), (-112, Y2 + 12, -110), (-95, Y2 + 9, -80)], r=2.6),
-                             wire([(140, Y2 + 20, -125), (112, Y2 + 12, -110), (95, Y2 + 9, -80)], r=2.6),
-                             wire([(0, Y2 + 2, -110), (0, SHELF_Y - 4, -112), (40, 30, -120)], r=3.0))   # battery bus via grommet
-    yw = Y2 + 30
+    # wiring (representative). 24V: each PSU's DC end (rear) -> PWR, PSU B through the channel between
+    # CTRL and the PSU. Mains: inlet (right) and rocker (left) along the rear, then forward along the inner
+    # side of each PSU to its AC terminals at the front; the inlet-rocker link crosses in front of CTRL.
+    ch = PSU_B_X - 5.0                                                     # 109.4: channel centre
+    yc = Y2 + 36.0                                                         # 79.5: above the boards
+    yo = Y2 + 31.0                                                         # 74.5: over the PWR parts
+    p["wire_red"] = U2.merge(                                              # ends sit on the M4 terminals
+        harness([(-150, Y2 + 27, -126), (-ch, yo, -128), (-ch, yo, -100), (-58, yo, -90), (-58, Y2 + 15, -85)], r=2.6),
+        harness([(150, Y2 + 27, -126), (ch, yo, -128), (ch, yo, -66), (20, yo, -58), (-58, yo, -48),
+              (-58, Y2 + 15, -45)], r=2.6),
+        harness([(58, Y2 + 15, -85), (58, yo, -88), (20, yo, -60), (0, yo - 10, -30), (0, SHELF_Y - 6, -30),
+              (60, 38.5, -40), (125, 38.5, -80), (170, 31, -117)], r=3.0))                # BAT via grommet -> breaker
     p["wire_mains"] = U2.merge(
-        wire([(IEC_X, TOP_Y, -135), (206, yw, -125), (214, yw, -100), (214, yw, 0), (214, yw, 90), (200, Y2 + 10, 122)], r=1.8),
-        wire([(IEC_X - 4, TOP_Y - 4, -135), (150, yw, -142), (60, yw, -143), (-60, yw, -143), (-150, yw, -142),
-              (ROCKER_X, TOP_Y, -136)], r=1.8),
-        wire([(ROCKER_X + 6, TOP_Y, -136), (-214, yw, -100), (-214, yw, 0), (-214, yw, 90), (-200, Y2 + 10, 122)], r=1.8))
+        wire([(IEC_X, TOP_Y + 8, -132), (150, yc, -131), (ch + 1, yc, -125), (ch + 1, yc, -40), (ch + 1, yc, 60),
+              (ch + 1, Y2 + 30, 110), (135, Y2 + 12, 120)], r=1.8),                       # inlet -> fuse -> PSU B
+        wire([(IEC_X - 4, TOP_Y + 8, -132), (150, yc - 1, -129), (ch - 1, yc, -110), (ch - 1, yc, -66),
+              (0, yc, -64), (-ch + 1, yc, -66), (-ch + 1, yc, -110), (-150, yc - 1, -129),
+              (ROCKER_X, TOP_Y + 8, -133)], r=1.8),                                          # inlet -> rocker
+        wire([(ROCKER_X + 5, TOP_Y + 8, -133), (-150, yc, -131), (-ch - 1, yc, -125), (-ch - 1, yc, 60),
+              (-ch - 1, Y2 + 30, 110), (-135, Y2 + 12, 120)], r=1.8))                     # rocker -> fuse -> PSU A
     # ---------------- bottom compartment: one standard 19" bank
     pk, ext = U2.pack_z(-217.0, -122.0, cols=10, rows=3)
     p.update(pk)
-    p["bms_board"] = box(124, 3, -100, 212, 4.6, -10)
-    p["bms_sink"] = box(128, 4.6, -96, 208, 13, -14)
-    p["bms_hdr"] = box(126, 4.6, -16, 146, 10, -11)
+    p.update(B.bank(BANK_X0, BANK_Z0, 0.0)[0])                                                # BANK 0 (shared)
     p["fuse"] = box(150, 0, 0, 190, 14, 28)
     p["busbar"] = box(155, 14, 6, 185, 15.5, 22)
     p["breaker@bat"] = box(156, 8.5, -147, 184, 30.5, -118)
@@ -266,9 +294,8 @@ def build(lid=True, screen="wvs4.3"):
     bot_fans = [fan40(sx * cx, BOT_Y, Z_FRONT - 22, Z_FRONT - 2) for cx in FAN_COLS for sx in (-1, 1)]
     p["fan_frame@bot"] = U2.merge(*[f_[0] for f_ in bot_fans])
     p["fan_hub@bot"] = U2.merge(*[f_[1] for f_ in bot_fans])
-    yt = ext["top"] + 3
-    p["wire_black@bat"] = U2.merge(wire([(ext["x1"] - 6, yt, ext["z1"] - 6), (140, yt, 40), (150, 12, 20)]),
-                                   wire([(170, 12, 0), (175, yt, -60), (170, 31, -118)]))
+    p["wire_black@bat"] = U2.merge(harness([(ext["x1"] - 6, 30, ext["z1"] - 6), (140, 30, 40), (160, 16, 20)]),   # pack -> fuse
+                                   harness([(180, 16, 6), (188, 16, -3), (187, 14, -9)]))                         # fuse -> BANK
     return p
 
 

@@ -3,7 +3,15 @@
 This file fixes **which boards exist, what each one does, and every cable between them**. Board
 outlines, connector positions and the panel cut-outs follow from it, and so do the schematics.
 
-Status: **draft for review** (2026-11-16). Items marked **⚠** still need a datasheet check or a measured sample.
+Status: **accepted** (2026-11-16). Decisions recorded the same day:
+- **10" screen:** Waveshare ESP32-S3-Touch-LCD-2.8 (can change later).
+- **BMS:** on our BANK board (BQ76942).
+- **10" battery breaker:** yes.
+- **Fans:** Noctua **NF-A4x20** everywhere, the fan in ShrikeLab's original design.
+
+Board positions are in `CAD/boards_2u.py`, `CAD/ups_cad_2u_chassis.py` and `CAD/ups_cad_2u_10in.py`.
+
+Previous status: draft for review. Items marked **⚠** still need a datasheet check or a measured sample.
 
 ---
 
@@ -25,7 +33,7 @@ differs in how many of each block it fits.
 | DC and port switching | TPS1663 for every port ≤ 6A; LM5069 + FET for every path above that |
 | Converters | One family per job: LMR33630 (12V and 5V logic), TPS55288 (AUX), LM5155 (53.5V) |
 | Sensors | 10k NTC (B3950) on JST-PH leads in every zone; INA228 for every power meter |
-| Fans | Noctua 40mm PWM. Aim: NF-A4x20 everywhere; the 10mm NF-A4x10 only where the 10" original depth has no room (⚠ check in the CAD) |
+| Fans | **Noctua NF-A4x20 PWM everywhere** (40 × 40 × 20; the fan in ShrikeLab's original design) |
 | Connectors | The table below: ring lug / Micro-Fit / JST-GH / JST-PH / XT90 / GX12-7, nothing else |
 | Hardware | M3 and M4 PEM nuts and standoffs, M3 FH studs, one screw length per size where possible |
 | PSUs | Mean Well HRP family (HRP-450 in the 19" and 10" deep; HRP-300 only in the 10" original depth, by the locked depth decision) |
@@ -81,13 +89,13 @@ differs in how many of each block it fits.
 | Code | Board | Used in | Job | Target size (mm) | Build |
 |---|---|---|---|---|---|
 | **PWR** | UPS power board | 19" + 10" | PSU OR-ing + sharing (LTC4370, 2 ch; 10" fits ch A only), BQ25822 charger / automatic backup, LM5069 switched-bus output + INA228, always-on bus tap, pushbutton controller (force-off), NTC ADC for the PSU sensors | **≤ 54 × 130**, fits the 10" electronics column and the 19" middle bay | 4-layer, 2oz outer |
-| **CTRL** | Controller | 19" + 10" | ESP32-S3-WROOM-1, W5500 + RJ45 magjack, RS-485 (front display, smart PDU), CAN (bank bus), I²C mux (one channel per board), fan PWM/tach, NTC inputs, USB service, 3V3/5V bucks off the always-on bus | ≈ 70 × 50, behind the rear RJ45 | 4-layer, 1oz |
+| **CTRL** | Controller | 19" + 10" | ESP32-S3-WROOM-1, W5500 + RJ45 magjack, RS-485 (front display, smart PDU), CAN (bank bus), I²C mux (one channel per board), fan PWM/tach, NTC inputs, USB service, 3V3/5V bucks off the always-on bus | **38 × 70**, standing on two right-angle brackets behind the rear RJ45 | 4-layer, 1oz |
 | **IO** | USB output board | 19" only | 3 × XPM52C 65W + 1 × 30W PD module + 140W port feed; one eFuse per USB-C port; 5V/12A buck + 5 × USB-A switches with charge detect; I²C expander + ADC for port control and current read-back | 210 × 49 along the rear (as in the CAD) | 4-layer, 2oz |
 | **PD140** | 140W PD 3.1 EPR port | 19" only | 24V → 28V/5A buck-boost + EPR PD controller | ⚠ v1: bought-in Coolgear CG-PD140UM PCBA *if its USB-C sits at a board edge*; else our own design | — |
 | **DC** | DC barrel board | 19" only | 12V (LMR33630), 53.5V (LM5155), 2 × AUX (TPS55288), 6 × TPS1663 eFuses, I²C expander + ADC; jacks are panel-mount and wired | 70 × 74 (as in the CAD) | 4-layer, 2oz |
 | **SPDU** | Smart PDU board v2 | 10" only | His outline and connector positions; 5 × eFuse, ESP32-S3-MINI-1, RS-485 (§0B of the README) | 90 × 130 (his) | 2-layer, 2oz |
 | **FRONT** | Front board | 19" + 10" (one design) | 2 buttons, 6 status LEDs (addressable, one data line), USB-C service port, inlet NTC, RS-485 transceiver + 5V buck for the display board. One display header carries 24V + RS-485 (4.3" board) or 5V + UART (2.8" board) | One strip behind the left-hand buttons, same in both sizes | 2-layer |
-| **BANK** | Bank board | Internal battery of both + every expansion bank | BQ76942 BMS (⚠ pending your BMS decision), pack fuse, discharge ideal diode, ≈ 5A charge limiter, ESP32-S3-MINI-1, CAN with auto-termination, chain-ID, its own fans and NTCs | ≈ 88 × 90 (as in the CAD) | 4-layer, 2oz |
+| **BANK** | Bank board | Internal battery of both + every expansion bank | BQ76942 BMS (decided), pack fuse, discharge ideal diode, ≈ 5A charge limiter, ESP32-S3-MINI-1, CAN with auto-termination, chain-ID, its own fans and NTCs | ≈ 88 × 90 (as in the CAD) | 4-layer, 2oz |
 | — | Waveshare ESP32-S3-Touch-LCD-4.3 | 19" | Front display, bought in; 7–36V input, RS-485 (⚠ the 4.3**B** variant has these on screw terminals; confirm the SKU) | 106.1 × 67.8 | — |
 | — | Waveshare ESP32-S3-Touch-LCD-2.8 | 10" | Front display, bought in; ST7789 240×320, UART on an SH1.0 12-pin header, 5V (⚠ confirm IPS, and V2 dimensions) | ⚠ | — |
 
@@ -209,9 +217,9 @@ voltage rail crosses a harness.
 | H7' | CTRL → SPDU: RS-485 A/B, GND on **his-position JST-PH 4 CTRL header** (SPDU powers its logic from its own 24V input) |
 | H9 | CTRL → FRONT: the same 15-pin harness |
 | H10 | FRONT → Waveshare 2.8": 5V, GND, UART TX/RX (FRONT's RS-485 transceiver bridges it) on its SH1.0 12-pin |
-| H13–H16 | 12 AWG, 6S2P bank, no breaker on the 10" ⚠ (decide: add one? the rear has room under the XT90) |
+| H13–H16 | 12 AWG, 6S2P bank; **40A breaker** under BAT OUT at x 63 (decided) |
 | H19 | CTRL → 1 top chassis fan (the other top grille is the PSU's own fan) |
-| H20 | BANK → 2 bottom fans (NF-A4x10) |
+| H20 | BANK → 2 bottom fans (NF-A4x20) |
 
 ---
 
@@ -254,7 +262,7 @@ gives up three more GPIO, and the budget still fits.
 |---|---|---|
 | PSU fans (Mean Well, self-controlled) | 2 | 1 |
 | Top chassis fans (CTRL) | 2 × NF-A4x20 at ±90 | 1 × NF-A4x20 |
-| Bottom battery fans (BANK) | 4 × NF-A4x20 | 2 × NF-A4x10 |
+| Bottom battery fans (BANK) | 4 × NF-A4x20 | 2 × NF-A4x20 |
 
 ---
 
@@ -269,7 +277,7 @@ gives up three more GPIO, and the budget still fits.
 | RJ45 LAN | CTRL (board edge) | CTRL |
 | XT90 BAT OUT | H14 | H14 |
 | GX12-7 BUS OUT | H18 | H18 |
-| Battery breaker | H13 | ⚠ open (see H13–H16) |
+| Battery breaker | H13 | H13, under BAT OUT |
 
 ---
 
@@ -293,11 +301,24 @@ gives up three more GPIO, and the budget still fits.
 3. CTRL schematic.
 4. BANK, IO, DC, FRONT; SPDU last (it's the least risky).
 
+**Fit check (CAD, 2026-11-16):**
+- **19" 2U and 10" deep:** the shared boards are placed (PWR, CTRL, BANK, plus IO/DC/PD140 on the
+  19"). No board touches another board or any case part. All board standoff and bracket holes are
+  generated into the shelf and floor flat patterns.
+- **19" CTRL** stands on the shelf facing away from PSU B. That leaves a 10mm channel along the PSU
+  for its 24V and mains cables. The RJ45 moves to x = 96.
+- **The shelf only has side flanges now.** Its front and rear flanges hit the battery breaker,
+  XT90 and pack.
+- **10" original depth (230.5mm) does NOT hold the full kit.**
+  - The battery compartment is 198.5mm deep between the rear-panel returns and the back of a 20mm
+    fan, but the 6S2P pack alone is 200mm.
+  - With the pack there, there's no floor space left for the BANK board (54 × 100).
+  - The same problem hits the 10" expansion bank in his 230.5mm shell now that the 10mm fans are dropped.
+  - **Decision needed.**
+
 **Open (⚠):**
 - Mean Well CN100 mating connector.
 - The Waveshare 4.3" RS-485/power header.
 - His J1 connector type.
 - Whether the Coolgear 140W board's USB-C sits at an edge.
-- The BMS choice (BQ76942 on BANK vs off-the-shelf).
-- A breaker on the 10".
 - The BAT BUS pre-charge scheme.

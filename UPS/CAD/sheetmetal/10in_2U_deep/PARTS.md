@@ -9,5 +9,5 @@ mask PEM fasteners and the protective-earth stud.
 | 02 | rear panel | 1 | 1.5 mm mild steel | 225.8 × 99.9 | 4 | 10 | `02_rear_panel.step`, `02_rear_panel_flat.dxf` | vent field; connector cut-outs; returns screw to tray/lid |
 | 03 | base tray | 1 | 1.5 mm mild steel | 383.8 × 309.4 | 4 | 22 | `03_base_tray.step`, `03_base_tray_flat.dxf` | U-section; PEM nuts for lid, shelf, rear brackets, panels |
 | 04 | lid | 1 | 1.2 mm mild steel | 236.8 × 309.9 | 4 | 8 | `04_lid.step`, `04_lid_flat.dxf` | side flanges overlap the walls; screws into wall PEM nuts |
-| 05 | shelf | 1 | 1.5 mm mild steel | 235.4 × 291.3 | 4 | 6 | `05_shelf.step`, `05_shelf_flat.dxf` | carries the PSUs and boards; heat/fire barrier over the battery |
+| 05 | shelf | 1 | 1.5 mm mild steel | 235.4 × 266.5 | 2 | 6 | `05_shelf.step`, `05_shelf_flat.dxf` | carries the PSUs and boards; heat/fire barrier over the battery; side flanges only (the battery compartment needs the front and rear edges clear) |
 | 06 | rear bracket | 2 | 1.5 mm mild steel | 99.4 × 63.7 | 1 | 4 | `06_rear_bracket.step`, `06_rear_bracket_flat.dxf` | adjustable rear support (pair, mirror the second) |
