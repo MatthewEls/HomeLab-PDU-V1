@@ -1,16 +1,8 @@
 ** Drc report for pd30.kicad_pcb **
-** Created on 2026-11-16T16:57:28+0200 **
+** Created on 2026-11-16T19:37:04+0200 **
 ** Report includes: Errors **
 
-** Found 2 DRC violations **
-[starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)
-    Local override; error
-    @(43.5000 mm, 19.7000 mm): Zone [GND] on B.Cu, priority 0
-    @(24.7550 mm, 8.7000 mm): PTH pad 9 [GND] of U1
-[starved_thermal]: Thermal relief connection to zone incomplete (layer B.Cu; zone min spoke count 2; actual 1)
-    Local override; error
-    @(43.5000 mm, 19.7000 mm): Zone [GND] on B.Cu, priority 0
-    @(24.7550 mm, 11.3000 mm): PTH pad 9 [GND] of U1
+** Found 0 DRC violations **
 
 ** Found 0 unconnected pads **
 

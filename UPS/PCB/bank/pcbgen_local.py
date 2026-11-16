@@ -217,7 +217,7 @@ def _route(self, base):
         print(f"  repair {attempt + 1}: ripping up {len(victims)} segments (shorts, clearance, open nets) on {nets}", flush=True)
         # rip up the offending nets, plus every other unlocked track near their pads (radius grows each try),
         # so the router meets a different situation instead of repeating the same dead end
-        rad = 2.0 + 2.0 * attempt
+        rad = 2.0 * attempt                    # try 1: the nets only; then 2 mm, 4 mm around their pads
         pts = []                               # plain floats (mm): no SWIG box objects kept around
         for fp in self.board.GetFootprints():
             for p_ in fp.Pads():
@@ -235,8 +235,8 @@ def _route(self, base):
         for t_ in list(self.board.GetTracks()):
             if t_.IsLocked() or t_.GetNetname() in ("GND",):
                 continue
-            if t_.GetNetname() in nets or near(t_):
-                self.board.Remove(t_)
+            if t_.GetNetname() in nets or (rad > 0 and near(t_)):
+                self.board.Delete(t_)          # Delete (not Remove): frees the item, keeps SWIG's tables sane
         base.with_suffix(".ses").unlink(missing_ok=True)
         _orig_route(self, base)
 

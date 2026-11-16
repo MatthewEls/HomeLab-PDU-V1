@@ -142,7 +142,7 @@ def build():
             "(spread spectrum), comp 4.22k/15nF/150pF. RS 3mR -> ILIM 16.3A pk min. L 2.2uH 22A. VCCX = 5V out")
     b = d.part("io:LM5148", "U", "LM5148RGYR", symbols.SYMS["LM5148"][0], lcsc="C7470701", block="5V BUCK")
     b.conn({"VIN": "+24V_IN", "EN": "EN_5V", "VCCX": "+5V_USB", "CNFG": "B_CNFG", "RT": "B_RT",
-            "EXTCOMP": "B_COMP", "FB": "B_FB", "PFM/SYNC": "B_VDDA", "VDDA": "B_VDDA", "VCC": "B_VCC",
+            "EXTCOMP": "B_COMP", "FB": "B_FB", "PFM/SYNC": "GND", "VDDA": "B_VDDA", "VCC": "B_VCC",
             "CBOOT": "B_CBOOT", "HO": "B_HO", "SW": "B_SW", "LO": "B_LO", "ISNS+": "B_ISNS", "VOUT": "+5V_USB",
             "PG": "PG_5V", "AGND": "GND", "PGND": "GND", "EP": "GND", "NC": "GND"})
     for _ in range(4):

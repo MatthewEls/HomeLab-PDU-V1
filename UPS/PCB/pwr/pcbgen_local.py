@@ -87,6 +87,7 @@ def zones_after(self):
             z.SetThermalReliefGap(MM(0.3))
             z.SetThermalReliefSpokeWidth(MM(0.5))
         z.SetAssignedPriority(prio)
+        z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)   # no floating copper
         o = z.Outline()                         # copy into the zone's own outline (SetOutline keeps a pointer
         for i in range(poly.OutlineCount()):    # to the Python-owned set -> crash after GC)
             o.NewOutline()
@@ -204,8 +205,7 @@ def zones(self, key="ZONES"):
     """Hook into tools/pcbgen.py main(): routing-time zones also get the edge keep-out; the after-route step
     sets solid GND pads, drops the stitching vias and pours the merged power rectangles."""
     if key == "ZONES":
-        _orig_zones(self, key)
-        edge_keepout(self)
+        _orig_zones(self, key)                  # (the edge keep-out is now built into tools/pcbgen.py)
     elif key == "ZONES_AFTER":
         solid_pads(self)
         stitch(self)

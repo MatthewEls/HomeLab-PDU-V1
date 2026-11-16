@@ -100,7 +100,7 @@ ZONES_AFTER = [
     ("VO_AUX1", "F.Cu", (62.0, 13.3, 69.6, 17.0), 4),       # U8 VOUT bar/pins -> C64..C68 -> R66
     ("VO_AUX2", "F.Cu", (59.9, 28.6, 66.2, 35.4), 2), ("VO_AUX2", "F.Cu", (52.2, 31.5, 59.9, 35.4), 3),
     ("VO_AUX2", "F.Cu", (52.2, 35.4, 56.9, 41.4), 4),       # U9 VOUT -> C80..C84 -> R72
-    ("GND", "B.Cu"), ("GND", "F.Cu"),
+    # no full-board outer GND pours: In1 is the plane; outer pours fragment into islands on this dense board
 ]
 # locked power copper drawn before routing (pcbgen_local.py); widths in mm. 2 oz outer, In2 is 1 oz.
 POWER_TRACKS = [
@@ -234,7 +234,8 @@ NETCLASSES = {
     "Supply": dict(width=0.25, clearance=0.15, via=0.6, drill=0.3,
                    nets=["+24V_P", "+24V_DC", "+3V3", "GND", "VO_*", "VAUX*", "SW1_*", "SW2_*"]),
 }
-ROUTE_PASSES = 30
+ROUTE_PASSES = 100
 ROUTE_TIMEOUT = 5400
-ROUTE_THREADS = 4
+ROUTE_THREADS = 0
+EDGE_KEEPOUT = 0.8
 STITCH = []

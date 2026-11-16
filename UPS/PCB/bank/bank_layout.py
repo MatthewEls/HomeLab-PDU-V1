@@ -40,7 +40,7 @@ FIXED = {
     "=SI2319A": (10.5, 4.5, 90), "=200R 1W#1": (18.0, 4.0, 0), "=200R 1W#2": (27.0, 4.0, 0),
     "D11": (36.0, 4.0, 0),
     # charge row
-    "=BSC010N04LS (CHG)": (10.0, 56.5, 270), "=TPS16630PWPR": (20.5, 58.0, 0),
+    "=BSC010N04LS (CHG)": (10.0, 56.5, 270), "=TPS16630PWPR": (20.8, 58.3, 0),
     "=BSC010N04LS (charge block)": (31.5, 57.0, 270),
     # BMS
     "=CELLS (XH-7)": (3.7, 88.0, 90),
@@ -59,7 +59,7 @@ FIXED = {
     "=FRONT (btn + LEDs)": (38.0, 94.0, 0),
     "=FAN1": (9.5, 92.3, 0), "=FAN2": (21.0, 92.3, 0), "=FAN3": (49.5, 52.5, 270), "=FAN4": (49.5, 64.0, 270),
 }
-NEAR = {}
+NEAR = {"R66": (40.5, 94.5)}     # TERM_N pull-up next to Q12/Q13 (was pulled to the board edge)
 # keep auto-placed parts out of the power copper corridors (both sides)
 KEEPOUT = [
     (3.0, 8.0, 12.0, 30.0),        # PACK+ neck (back side under F1 too)
@@ -73,6 +73,7 @@ KEEPOUT = [
     (17.0, 21.0, 34.5, 30.0),      # VSS / GND return + shunt
 ]
 SPACING = 0.5
+EDGE_KEEPOUT = 0.8
 BACK_OK = True                 # flat board on 5 mm standoffs: parts <= 2.5 mm tall may go on the back
 SMALL_REFS = r"(R|C|D|Q|U|NT|TH|F)\d"   # small passives AND small actives (SOT-23/-5/-6, SOD, 1812) may go back
 SMALL_AREA = 16.0                         # mm^2 footprint area limit for "small"

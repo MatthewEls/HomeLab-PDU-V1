@@ -57,14 +57,16 @@ FIXED = {
     "=2m 3W (FPM253WFR002)": (37.0, 108.0, 270), "=IPB120N06S4-H1": (38.0, 124.0, 90),
     "=LM5069MM-2/NOPB": (46.0, 106.0, 0), "=INA228AIDGSR#3": (46.0, 112.0, 0),
     # logic on the bottom side (<= 4 mm parts may go under the board: 5 mm standoffs)
-    "=TCA9535PWR": (44.0, 99.0, 0, "B"), "=ADS1115IDGSR": (40.0, 86.0, 0, "B"),
-    "=TPS3420DDRYT": (48.0, 86.0, 0, "B"), "=SN74LVC1G74DCUR": (48.0, 91.0, 0, "B"),
+    "=TCA9535PWR": (42.0, 99.0, 0, "B"), "=ADS1115IDGSR": (38.5, 87.0, 0, "B"),
+    "=TPS3420DDRYT": (45.0, 86.0, 0, "B"), "=SN74LVC1G74DCUR": (45.0, 91.0, 0, "B"),
 }
 # parts on the bottom must stay out of the B.Cu power-pour areas
 KEEPOUT_B = [(0, 0, 54, 50), (0, 50, 20.5, 150), (20, 106, 54, 150), (27, 48, 36, 107), (36, 48, 54, 72)]
 # the BUS spine (bus area -> LM5069 sense resistor) runs down x 28.5-34.5 on F.Cu, In2 and B.Cu
 KEEPOUT_F = [(28.5, 48, 34.5, 104)]
 NEAR = {
+    "=249k 0.1%": (19.0, 86.0), "=19.1k 0.1%": (21.0, 85.5),          # FB divider next to BQ25822 pin 12
+    "=16.5k 0.1%": (21.5, 70.0), "=41.2k 0.1%": (23.5, 70.0),         # ACUV/ACOV divider next to pins 34/35
     "=10k B3950 1% (hot spot: FETs/inductor)": (21.0, 88.0),
     "=SS56 (output freewheel)": (31.0, 128.0),
     }
@@ -102,8 +104,9 @@ NETCLASSES = {
     "Bus": dict(width=0.25, clearance=0.2, via=0.8, drill=0.4, nets=["BUS", "+24V_AON", "+10V"]),
     "Supply": dict(width=0.25, clearance=0.15, via=0.6, drill=0.3, nets=["+3V3", "GND"]),
 }
-ROUTE_PASSES = 60
-ROUTE_THREADS = 1
+ROUTE_PASSES = 100
+ROUTE_THREADS = 0       # optimiser off (lead/BANK recipe): routes in minutes
+EDGE_KEEPOUT = 0.8
 ROUTE_ROUNDS = 3        # later rounds that hang are skipped by pcbgen_local.route()
 ROUTE_TIMEOUT = 2400
 POWER_ZONES_SOLID = True

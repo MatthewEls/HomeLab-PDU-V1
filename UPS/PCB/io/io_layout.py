@@ -62,6 +62,7 @@ for i, (u, tp) in enumerate(zip(("U3", "U4", "U5", "U6"), (1, 3, 5, 7))):
     FIXED[f"=10uF/50V#{i + 1}"] = (cx + 6.9, 37.0, 90)
 
 KEEPOUT = [(0.0, 0.0, 22.0, H)]               # 140 W extension behind panel slot 1
+KEEPOUT += [(178.6, 7.5, 184.0, 14.5)]        # LM5148 right pin column fan-out (pre-routed stubs and vias)
 for cx in USBC[1:]:                           # module input pads: leave the soldered legs room
     KEEPOUT += [(cx - 6.0, PAD_Y - 1.8, cx - 2.7, PAD_Y + 1.8)]
     KEEPOUT += [(cx - 1.3, 0.0, cx + 1.3, 31.0)]  # nothing under the module PCB edge itself (3.9 mm above the board)
@@ -106,11 +107,13 @@ ZONES_AFTER = [
     # 5 V / 12 A: shunt output -> output caps -> B.Cu / In2 band to the TPS2557 IN pins (B.Cu, y 21.5)
     ("+5V_USB", "F.Cu", [(158.0, 38.8, 175.0, 45.5), (170.0, 36.0, 175.0, 38.8)], 2),
     ("+5V_USB", "B.Cu", [(103.0, 17.5, 151.0, 23.0), (145.0, 17.5, 151.0, 46.0), (151.0, 31.0, 182.0, 46.0)], 3),
-    ("+5V_USB", "In2.Cu", [(105.0, 31.0, 182.0, 46.0)], 3),
+    ("+5V_USB", "In2.Cu", [(105.0, 31.0, 182.0, 46.0), (179.3, 7.0, 183.5, 31.0)], 3),
     # inductor -> current-sense shunt (12 A)
     ("B_ISNS", "F.Cu", [(160.5, 28.0, 174.5, 32.0)], 3),
     # buck switch node (HS source / LS drain -> inductor)
     ("B_SW", "F.Cu", [(153.6, 13.0, 166.4, 19.6)], 3),
+    # port-1 shunt -> FET drain (6.3 A)
+    ("C1_SNS", "F.Cu", [(106.8, 31.4, 116.0, 34.2)], 4),
     # port-1 output: FET source -> Micro-Fit J3
     ("+24V_PD140", "F.Cu", [(105.0, 34.5, 114.5, 47.5), (114.5, 28.0, 119.5, 36.5)], 3),
 ]
@@ -125,13 +128,26 @@ VIA_CLEAR = 0.35
 
 NETCLASSES = {    # 0.2 mm: the finest pins these nets reach are 0.5 mm-pitch VQFN/VSSOP pads; the pours carry the current
     "Power24": dict(width=0.2, clearance=0.15, via=0.8, drill=0.4, nets=["+24V*"]),
-    "Power5": dict(width=0.2, clearance=0.15, via=0.8, drill=0.4, nets=["+5V_USB", "VBUS_*"]),
+    "Power5": dict(width=0.2, clearance=0.15, via=0.8, drill=0.4, nets=["+5V_USB"]),
+    # 2.4 A per USB-A port, TPS2557 OUT (0.65 mm pitch) -> polymer cap -> receptacle: 0.6 mm still clears the
+    # neighbouring pins by 0.17 mm
+    "VBUS": dict(width=0.6, clearance=0.15, via=0.8, drill=0.4, nets=["VBUS_*"]),
     "Switch": dict(width=0.2, clearance=0.15, via=0.8, drill=0.4, nets=["B_SW", "B_ISNS", "C1_SNS", "SW_3V3"]),
     "Supply": dict(width=0.2, clearance=0.15, via=0.6, drill=0.3, nets=["+3V3", "GND"]),
 }
-ROUTE_PASSES = 30
-ROUTE_THREADS = 1
+ROUTE_PASSES = 100
+ROUTE_THREADS = 0            # optimiser off (lead's CTRL recipe): routes in minutes
 ROUTE_TIMEOUT = 3600
 ROUTE_ROUNDS = 3
+EDGE_KEEPOUT = 0.8
+# LM5148 VOUT (pin 21) and VCCX (pin 16) are both +5V_USB at the two ends of the right pin column, with PG, PFM, EN
+# and ISNS+ between them: give each its own short stub to a via; the In2 +5V strip next to J7 joins them to the plane.
+PREROUTE = [("+5V_USB", "F.Cu", 0.2, [(178.295, 9.75), (179.9, 9.75), (180.4, 9.25)]),
+            ("+5V_USB", "F.Cu", 0.2, [(178.295, 12.25), (179.9, 12.25), (180.4, 12.75)]),
+            # ISNS+ (pin 20, under VOUT) escapes under the +5V via to its own via; the router takes it from there
+            ("B_ISNS", "F.Cu", 0.2, [(178.295, 10.25), (181.6, 10.25)])]
+PREVIAS = [("+5V_USB", 180.4, 9.25, 0.6, 0.3), ("+5V_USB", 180.4, 12.75, 0.6, 0.3), ("B_ISNS", 181.6, 10.25, 0.45, 0.2)]
 # In1 stays a clean GND plane: tools/pcbgen.py keeps every non-GND class off it (use_layer in the .dsn).
 TRACK_KEEPOUTS = []          # (a rule-area keep-out acts as a via keep-out in Freerouting 1.9)
+
+GND_SOLID = True             # GND pours connect pads solid: no thermal spokes to starve (reflow assembly)

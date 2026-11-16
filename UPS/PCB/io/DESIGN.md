@@ -120,8 +120,9 @@ current flows along the board, so put H1/H2 near the middle of the long edge fac
   above the 2.5 V threshold. Off / unpowered: 0 V.
 - GATE has a 10 Ω series resistor. An SS56 Schottky from OUT to GND clamps the inductive kick of the harness when
   the FET opens on a short (SNVS452G §9.1). VIN has a 100 nF bypass.
-- **INA228** shares the 5 mΩ shunt: 11 A × 5 mΩ = 55 mV is inside the ±163.84 mV range (ADCRANGE = 0). Vbus reads the
-  port-1 output voltage.
+- **INA228** shares the 5 mΩ shunt: 11 A × 5 mΩ = 55 mV is inside the ±163.84 mV range (ADCRANGE = 0).
+  - Vbus reads the 24 V input bus, changed for layout: the INA228 sits under the +24 V pour.
+  - Port-1 power = I × Vbus. The FET drop (< 30 mV) is negligible.
 
 ### 3.2 USB-C eFuses: TPS16630 (TI SLVSET9G)
 
@@ -159,7 +160,7 @@ The starting point is TI's design 3 (5 V / 10 A, 440 kHz, peak current mode), sc
 | Compensation | design 3, type II | RCOMP 4.22 kΩ, CCOMP 15 nF, CHF 150 pF |
 | VCC / VDDA / CBOOT | §8.3 (VCC 2.2–10 µF), BOOT 0.1 µF | 2.2 µF, 100 nF, 100 nF |
 | VCCX | > 4.3 V disables the internal VCC LDO (design 3) | tied to +5V_USB |
-| PFM/SYNC | to VDDA = diode emulation at light load (pin table) | VDDA |
+| PFM/SYNC | to AGND = forced PWM (pin table). Diode emulation (to VDDA) could not be routed out of the pin column. FPWM costs a few hundred mW at no load, but keeps the ripple frequency fixed | GND |
 | EN | 1 V rising threshold; 100 kΩ pull-down = default off | EN_5V from the expander |
 
 FETs (60 V, TI): **HS CSD18534Q5A** (9.8 mΩ at 4.5 V, Qg ≈ 17 nC), **LS CSD18532Q5B** (3.3 mΩ at 4.5 V).
@@ -404,19 +405,38 @@ project `fp-lib-table`:
 - `XFCN_T44007_M4`, copied from PWR.
 - `USB_A_Stacked_LianXin_XDUF-0426-081`, hand-written from the maker drawing.
 
-Run: `/usr/bin/python3 UPS/PCB/io/pcbgen_local.py UPS/PCB/io/io_layout.py`. The PD30 card uses the shared
-`tools/pcbgen.py pd30/pd30_layout.py`.
+Run: `/usr/bin/python3 UPS/PCB/io/pcbgen_local.py UPS/PCB/io/io_layout.py` (or `pd30/pd30_layout.py`).
+`pcbgen_local.py` only patches `pcbgen.Builder`, then runs the shared `pcbgen.main`:
+- footprints from `io.pretty`;
+- `ZONES_AFTER` specs become the union of their rectangles, with stitching vias (`STITCH`) placed first;
+- after the final fill, stitching vias that ended up in no copper of their net are removed;
+- `PREROUTE` / `PREVIAS` add locked hand-drawn tracks and vias;
+- `GND_SOLID` makes the outer GND pours connect pads solid.
+
+`postfix.py` re-applies the last two steps to a routed board without re-routing.
+
+**DRC (errors, with schematic parity), as of the last run:**
+- **IO:** 0 violations, 0 unconnected pads.
+- **PD30:** 0 violations, 0 unconnected pads.
+
+With `--severity-all`, only the warnings common to the shared flow remain:
+- footprint library-name and "/"-net-name parity notes;
+- silkscreen overlaps;
+- 0.6 mm reference text;
+- 9 `via_dangling` on IO: stitching vias that touch their pour on one layer only.
 
 ### Board and stack-up
 
 - **IO: 191 × 49 mm, 4 layers.**
   - F.Cu: parts, GND pour, +24V_IN / +5V_USB / port pours.
   - In1: solid GND plane.
-  - In2: signal layer during routing. Afterwards it gets the +24V_IN plane band (y 23.5–30 along the whole USB-C
-    zone, plus the J1 and buck-input areas) and the +5V_USB plane (x 105–182, y 31–46).
+  - In2: signal layer during routing; tools/pcbgen keeps every non-GND class off In1. Afterwards In2 gets the
+    +24V_IN band (y 23.5–30 along the USB-C zone, plus the J1 and buck-input areas) and the +5V_USB plane
+    (x 105–182, y 31–46, plus a strip next to J7).
     - With these planes present during routing, Freerouting stalled at 92 unrouted nets, so they are poured
-      afterwards. The router connects every power pad with 0.3–0.4 mm tracks; the pours and stitching vias add the
-      current-carrying copper.
+      afterwards.
+    - The router connects every pad with 0.2 mm tracks: the finest pins on these nets are 0.5 mm-pitch
+      VQFN/VSSOP. The pours and stitching vias carry the current. VBUS_A1..A5 are routed 0.6 mm wide.
   - B.Cu: second +24V_IN band, +5V_USB band under the TPS2557s, GND pour.
   - Ordered as 2 oz outer and 1 oz inner (JLC 4-layer option).
 - Board coordinates: x = world x + 105, y = world z + 147 (y = 0 is the rear edge).
@@ -435,38 +455,47 @@ Run: `/usr/bin/python3 UPS/PCB/io/pcbgen_local.py UPS/PCB/io/io_layout.py`. The 
 | J1 (+24 V M4) · J3 (Micro-Fit PD140) · J2 (GND M4) | front edge x 99 / 108.5 / 123.5 | harness side, towards PWR and PD140 |
 | Port-1 feed | shunt (108.5, 30), FET (114.5, 31), LM5069 + INA228 + clamp underneath | Kelvin to the shunt pads |
 | 2 × SMCJ33A, 2 × 470 µF | (99, 27), (124.5, 29), (136, 29.8 / 41.5) | |
-| 5 V buck | input caps y 4 (x 155–170), HS / LS FETs (156.5 / 163.5, 11), L (163, 24.5), shunt (163, 35.8), out caps y 42.5, LM5148 (172, 22) | SW pads face the inductor |
+| 5 V buck | input caps y 4 (x 155–170), HS / LS FETs (156.5 / 163.5, 11), L (163, 24.5), shunt (172.5, 33.5), out caps y 42.5, LM5148 (176.5, 11) | SW pads face the inductor; inductor → shunt is a B_ISNS pour. The LM5148 right pin column fans out through pre-routed VOUT/VCCX/ISNS+ stubs and vias, in a placement keep-out |
 | J7 (CTRL harness) | (182.5, 26), rot 90, right end | CTRL stands just beyond the board end |
 | Logic (expanders, ADC, LMR16006) | auto-placed under modules 4/5, low parts only | |
 
-### High-current copper (IPC-2152, 2 oz outer = 70 µm, 1 oz inner = 35 µm)
+### High-current copper (IPC-2152; 2 oz outer = 70 µm, 1 oz inner = 35 µm)
 
-| Path | Current | Copper | Cross-section | Density |
-|---|---|---|---|---|
-| BUS_SW at J1 (4 PTH legs, all layers) | 19 A | J1 area F 9.5 mm + In2 9.5 mm + B 9.5 mm | 0.67 + 0.33 + 0.67 = 1.67 mm² | ≈ 11 A/mm² |
-| +24V_IN band to the eFuses (left) | ≤ 10.1 A | F 8.4 mm + In2 6.5 mm + B 6.5 mm | 0.59 + 0.23 + 0.46 = 1.27 mm² | ≈ 8 A/mm² |
-| +24V_IN band to port 1 + buck (right) | ≤ 8.9 A | In2 6.5 mm + B 6.5 mm (+ F locally) | 0.68 mm² | ≈ 13 A/mm² |
-| +24V_PD140 (FET → Micro-Fit) | 6.3 A | F pour ≈ 9 mm | 0.63 mm² | ≈ 10 A/mm² |
-| +24V_Cx (eFuse → module pad) | 3.2 A | F pour 8 mm, 9 mm long | 0.56 mm² | ≈ 6 A/mm² |
-| +5V_USB (buck → USB-A switches) | 12 A | In2 15 mm + B 5.5 mm (+ F 6.7 mm at the caps) | 0.53 + 0.39 = 0.92 mm² | ≈ 13 A/mm² |
+Filled copper per pour (KiCad zone fill after routing; tracks and clearances already removed):
 
-These are gross widths. Clearances, vias and crossing traces take roughly a third away, so the real densities are
-≈ 12–20 A/mm². IPC-2152 puts about 20 A/mm² at roughly a 10 °C rise for wide 2 oz outer pours, so all of these are at
-or below a 10 °C rise.
+| Net | F.Cu | In2.Cu | B.Cu | Current | Narrowest section (estimate) | Density |
+|---|---|---|---|---|---|---|
+| +24V_IN | 331 mm² | 628 mm² | 160 mm² | 19 A at J1, ≤ 10 A per band half | ≈ 5 mm F + 5 mm In2 + 3 mm B → 0.35 + 0.18 + 0.21 = 0.74 mm² | ≈ 14 A/mm² (10 A) |
+| +5V_USB | 104 mm² | 1144 mm² | 340 mm² | 12 A | In2 ≈ 12 mm + B 4 mm → 0.42 + 0.28 = 0.70 mm² | ≈ 17 A/mm² |
+| +24V_PD140 | 138 mm² | — | — | 6.3 A | F ≈ 8 mm → 0.56 mm² | ≈ 11 A/mm² |
+| C1_SNS (shunt → FET) | pour 9 × 2.8 mm | — | — | 6.3 A | F 2.8 mm → 0.20 mm² over 5 mm | ≈ 32 A/mm² (short, next to the 2 W shunt) |
+| +24V_C2..C5 | ≈ 50 mm² each | — | — | 3.2 A | F ≈ 5 mm → 0.35 mm² | ≈ 9 A/mm² |
+| B_SW / B_ISNS | 69 / 56 mm² | — | — | 12 A (+ ripple) | F ≈ 4 mm → 0.28 mm² over ≈ 6 mm | ≈ 43 A/mm² peak over ≈ 6 mm |
+| VBUS_Ax | 0.6 mm tracks | | | 2.4 A | 0.6 mm × 70 µm = 0.042 mm² | ≈ 57 A/mm², ≈ 15 °C over ≈ 10 mm |
 
-Stitching vias (0.8/0.4 mm, generated by `STITCH`, keeping 0.35 mm from other-net copper) tie the F/In2/B layers of
-each power pour together:
-- +24V_IN band: 2.5 mm pitch
-- J1 area: 2 mm pitch
-- buck input: 1.6 mm pitch
-- +5V output: 1.8 mm pitch
-- PD140 output: 1.8 mm pitch
+The bands and planes run at or below ≈ 20 A/mm²: IPC-2152 puts about a 10 °C rise there for wide 2 oz pours.
 
-Each 0.4 mm via carries ≈ 1 A, and there are ≥ 20 vias per path.
+The short sections are well above that, but each is under 6 mm long and sits next to parts that are heat sinks:
+- the buck switch node and inductor → shunt;
+- the shunt → FET link.
 
-Power pours connect pads solid. GND pours use thermal reliefs. The `starved_thermal` DRC warnings are GND pads
-where the F/B pour reaches with only one spoke. Those pads also have their own via to the In1 plane, so the
-warnings are harmless.
+**Check these on the first board with a thermal camera at 12 A and 6.3 A.**
+- If the VBUS tracks run hot, add small per-port B.Cu pours in a second layout pass.
+
+**Stitching vias** (0.8/0.4 mm, from `STITCH`, kept 0.35 mm from other-net copper) tie the F/In2/B layers of each
+pour together. The pipeline then removes those that ended up outside any pour where routed tracks cut it.
+- Placed: 72. Removed: 21. Kept: 51.
+- With the router's own vias, the boards carry 33 vias on +24V_IN, 27 on +5V_USB and 10 on +24V_PD140.
+
+Power pours connect pads solid, and so do the outer GND pours (`GND_SOLID`, reflow assembly), so no pad can
+have starved thermal spokes. Island removal is on for every pour.
+
+**Layout changes this forced (all in the schematic and DESIGN.md):**
+- **LM5148 PFM/SYNC to GND (forced PWM):** the diode-emulation strap to VDDA could not be routed out of the pin
+  column.
+- **INA228 Vbus on the input bus** (§3.1).
+- **USB-A as three dual stacks** (§8 item 1).
+- **M4 terminals:** XFCN T44007, as on PWR.
 
 ### PD30 card layout (`pd30/pd30_layout.py`)
 
@@ -477,6 +506,9 @@ warnings are harmless.
 - The IP6520T sits on the back, under the inductor. Its EPAD thermal vias go to the In1 GND plane. Only low parts go
   on the back, since 6.8 mm is free behind the card.
 - In2 after routing: VIN pour (x 24–43) and VBUS pour (x 0.5–22).
-- **DRC: 0 errors, 0 unconnected.** One `starved_thermal` warning: a GND pad on B.Cu with one spoke, which also has
-  its own via to In1.
+- Locked pre-routes (`PREROUTE`) tie the USB-C pads that Freerouting could not join across the 0.5 mm pitch:
+  - D+ (A6–B6) around the left pad ends;
+  - D− (B7–A7) around the right pad ends;
+  - VBUS A9/B4 to the output cap.
+- **DRC: 0 violations, 0 unconnected pads.**
 - Renders: `pd30/pd30-top.png`, `pd30/pd30-iso.png`.

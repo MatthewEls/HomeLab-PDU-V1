@@ -41,3 +41,5 @@ CORNER = 0.5
 PREROUTE = [("DP", "F.Cu", 0.2, [(8.35, 9.75), (7.3, 9.75), (7.3, 10.75), (8.35, 10.75)]),
             ("DM", "F.Cu", 0.2, [(8.35, 9.25), (9.45, 9.25), (9.45, 10.25), (8.35, 10.25)]),
             ("VBUS", "F.Cu", 0.4, [(8.35, 12.45), (13.4, 12.45)])]          # A9/B4 -> output cap
+
+GND_SOLID = True             # GND pours connect pads solid: no thermal spokes to starve (reflow assembly)

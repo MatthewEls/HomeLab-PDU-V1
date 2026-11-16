@@ -154,7 +154,7 @@ class Builder:
 
     def drop_keepouts(self):
         for z in getattr(self, "keepouts", []):
-            self.board.Remove(z)
+            self.board.Delete(z)
         self.keepouts = []
 
     def load_fp(self, ref, comp):
@@ -459,10 +459,10 @@ def finish(layout_path):
     rip = set(next((a_[6:] for a_ in sys.argv if a_.startswith("--rip=")), "").split(",")) - {""}
     doomed = [t for t in b.board.GetTracks() if t.GetNetname() in rip]   # rip up named nets: routed again below
     for t in doomed:
-        b.board.Remove(t)
+        b.board.Delete(t)                                 # Delete frees the item; Remove leaves SWIG dangling
     after = [z for z in b.board.Zones() if not z.GetIsRuleArea() and not z.GetLayerName().startswith("In")]
     for z in after:                                          # outer pours off while routing
-        b.board.Remove(z)
+        b.board.Delete(z)
     if getattr(L, "EDGE_KEEPOUT", 0.45):
         b.edge_keepout()
     b.fill()
@@ -472,7 +472,7 @@ def finish(layout_path):
         b.fill()
     for z in list(b.board.Zones()):                          # drop the edge band again
         if z.GetIsRuleArea():
-            b.board.Remove(z)
+            b.board.Delete(z)
     b.zones("ZONES_AFTER")
     b.fill()
     b.board.Save(str(pcb))

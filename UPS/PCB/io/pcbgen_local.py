@@ -112,13 +112,14 @@ def zones_after(self):
             z.SetNet(self.board.FindNet(net))
             z.SetMinThickness(MM(0.2))
             z.SetLocalClearance(MM(0.3 if prio else 0.25))
-            if prio and solid:
+            if (prio and solid) or (net == "GND" and getattr(self.L, "GND_SOLID", False)):
                 z.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
             else:
                 z.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL)
                 z.SetThermalReliefGap(MM(0.3))
                 z.SetThermalReliefSpokeWidth(MM(0.4))
             z.SetAssignedPriority(prio)
+            z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)   # no floating copper islands
             chain = poly.Outline(k)
             o = z.Outline()
             o.NewOutline()
@@ -176,6 +177,7 @@ def stitch(self):
                     v.SetDrill(MM(dr))
                     v.SetNet(ni)
                     self.board.Add(v)
+                    self.stitched = getattr(self, "stitched", []) + [v]
                     placed.append((x, y))
                     count += 1
                 y += pitch
@@ -204,9 +206,49 @@ def zones_hook(self, key="ZONES"):
             t.SetNet(self.board.FindNet(net))
             t.SetLocked(True)
             self.board.Add(t)
+    for (net, x, y, *size) in getattr(self.L, "PREVIAS", []):             # locked vias for those tracks
+        v = pcbnew.PCB_VIA(self.board)
+        v.SetPosition(V(x, y))
+        v.SetWidth(MM(size[0] if size else 0.6))
+        v.SetDrill(MM(size[1] if size else 0.3))
+        v.SetNet(self.board.FindNet(net))
+        v.SetLocked(True)
+        self.board.Add(v)
 
 
 pcbgen.Builder.zones = zones_hook
+_orig_fill = pcbgen.Builder.fill
+
+
+def fill(self):
+    """After the final fill, drop stitching vias that ended up in no filled copper of their net (the routed tracks
+    cut the pour there), then fill again."""
+    _orig_fill(self)
+    vias = getattr(self, "stitched", [])
+    if not vias:
+        return
+    dead = []
+    for v in vias:
+        hit = False
+        for z in self.board.Zones():
+            if z.GetIsRuleArea() or z.GetNetCode() != v.GetNetCode():
+                continue
+            for lid in z.GetLayerSet().Seq():
+                if z.HitTestFilledArea(lid, v.GetPosition()):
+                    hit = True
+                    break
+            if hit:
+                break
+        if not hit:
+            dead.append(v)
+    for v in dead:
+        self.board.Remove(v)
+    self.stitched = []
+    print(f"stitching vias removed (no pour around them): {len(dead)}", flush=True)
+    _orig_fill(self)
+
+
+pcbgen.Builder.fill = fill
 
 if __name__ == "__main__":
     pcbgen.main(sys.argv[1])                         # the shared flow (routing rounds, plane keep-outs, outputs)

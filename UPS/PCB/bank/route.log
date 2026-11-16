@@ -7,3 +7,6 @@ step: b.auto_place(nets)
 step: b.zones()
 step: route round 1
 power copper: 15 paths, 191 stitching vias
+  repair 1: ripping up 17 segments (shorts, clearance, open nets) on ['FAN3_TACH', 'TERM_N']
+  repair 2: ripping up 11 segments (shorts, clearance, open nets) on ['FAN3_TACH', 'TERM_N']
+  repair 3: ripping up 142 segments (shorts, clearance, open nets) on ['+12V', 'FAN3_PWM_G', 'FAN3_TACH', 'FLED2', 'TERM_N', 'USB_DN']
