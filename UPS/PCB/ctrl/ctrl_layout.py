@@ -22,11 +22,14 @@ FIXED = {
 }
 NEAR = {}
 KEEPOUT = []
-ZONES = [("GND", "In1.Cu"), ("GND", "B.Cu", None, 0)]      # In1 solid GND plane; In2 is a signal layer
-NETCLASSES = {
-    "Power": dict(width=0.6, clearance=0.2, via=0.8, drill=0.4, nets=["+24V*", "+12V", "SW_*", "GND"]),
-    "Supply3V3": dict(width=0.4, clearance=0.15, nets=["+3V3", "+3V3A"]),
+ZONES = [("GND", "In1.Cu")]                # In1 solid GND plane; In2 is a signal layer
+ZONES_AFTER = []          # In1 is the solid GND plane; outer pours fragmented into islands on this dense board
+EDGE_KEEPOUT = 0.8
+NETCLASSES = {   # wide only where the pins allow it; GND/3V3 reach fine-pitch pins, so they stay narrow (plane + vias)
+    "Power": dict(width=0.5, clearance=0.2, via=0.8, drill=0.4, nets=["+24V*", "+12V", "SW_*"]),
+    "Supply": dict(width=0.25, clearance=0.15, via=0.6, drill=0.3, nets=["+3V3", "+3V3A", "GND"]),
 }
-ROUTE_PASSES = 25
+ROUTE_PASSES = 100
+ROUTE_THREADS = 0       # 0 = Freerouting 1.9 optimiser off (BANK agent): routes in minutes, no heap blow-up
 SPACING = 0.6
 BACK_OK = True          # standing board: 0402/0603 passives may go on the back (3 mm to the wall)

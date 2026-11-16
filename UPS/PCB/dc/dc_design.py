@@ -37,12 +37,15 @@ Design.picker = staticmethod(pick.pick)
 
 FP = {
     "EFUSE": "Package_SO:HTSSOP-20-1EP_4.4x6.5mm_P0.65mm_EP3.4x6.5mm_Mask2.96x2.96mm_ThermalVias",  # TI PWP0020T
+    # port eFuses sit on the back side: same land pattern without the through-hole thermal-via array (their vias
+    # would land under the front-side converters); <= 0.8 W each, the EP still gets GND vias from the router
+    "EFUSE_B": "Package_SO:HTSSOP-20-1EP_4.4x6.5mm_P0.65mm_EP3.4x6.5mm_Mask2.96x2.96mm",
     "LM5155": "Package_SON:WSON-12-1EP_3x2mm_P0.5mm_EP1x2.65_ThermalVias",                         # TI DSS0012B
-    "TPS55288": "ups_lcsc:VQFN-HR-26_L4.0-W3.5_TPS55288RPMR",     # NOT in KiCad std libs - see DESIGN.md open items
+    "TPS55288": "dc:Texas_RPM0026A_VQFN-HR-26_4x3.5mm",          # drawn here from TI RPM0026A land pattern (write_footprints)
     "LMR33630": "Package_SO:Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias",
     "SOT23-6": "Package_TO_SOT_SMD:SOT-23-6", "TSSOP24": "Package_SO:TSSOP-24_4.4x7.8mm_P0.65mm",
     "TSSOP16": "Package_SO:TSSOP-16_4.4x5mm_P0.65mm", "SOIC8": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
-    "TO252": "Package_TO_SOT_SMD:TO-252-2", "SMC": "Diode_SMD:D_SMC", "SMB": "Diode_SMD:D_SMB", "SMA": "Diode_SMD:D_SMA",
+    "TO252": "Package_TO_SOT_SMD:TO-252-2", "TDSON8": "Package_TO_SOT_SMD:TDSON-8-1", "SMC": "Diode_SMD:D_SMC", "SMB": "Diode_SMD:D_SMB", "SMA": "Diode_SMD:D_SMA",
     "L_BOOST": "Inductor_SMD:L_Bourns_SRP1245A", "L_AUX": "Inductor_SMD:L_Sunlord_MWSA1004S",
     "L_12V": "Inductor_SMD:L_Bourns_SRP7028A_7.3x6.6mm", "L_3V3": "Inductor_SMD:L_Sunlord_SWPA4030S",
     "R2512": "Resistor_SMD:R_2512_6332Metric", "F1206": "Fuse:Fuse_1206_3216Metric",
@@ -82,14 +85,58 @@ SYMS = {
                      ("BOOT2", "20", "passive"), ("SW2", "21", "passive"), ("SW2", "25", "passive"), ("VOUT", "11", "passive"),
                      ("VOUT", "26", "passive"), ("ISP", "12", "input"), ("ISN", "13", "input"), ("PGND", "9", "power_in"),
                      ("PGND", "24", "passive")]),
-    # dual N-MOSFET, standard SO-8 dual pin-out (NCE40ND0812S): 1 S1 2 G1 3 S2 4 G2 5,6 D2 7,8 D1
-    "Q_Dual_NMOS_SO8": ("Q", "Dual NMOS", FP["SOIC8"], "",
-                        [("G1", "2", "input"), ("S1", "1", "passive"), ("G2", "4", "input"), ("S2", "3", "passive")],
-                        [("D1", "7", "passive"), ("D1", "8", "passive"), ("D2", "5", "passive"), ("D2", "6", "passive")]),
     # single N-MOSFET in TO-252 (DPAK): pad 1 gate, pad 2 (tab) drain, pad 3 source
     "Q_NMOS_TO252": ("Q", "NMOS", FP["TO252"], "",
                      [("G", "1", "input")], [("D", "2", "passive"), ("S", "3", "passive")]),
 }
+
+
+# ----------------------------------------------------------------------------- project footprints (dc.pretty)
+# TPS55288 RPM0026A (VQFN-HR-26, 4.0 x 3.5 mm), from the "EXAMPLE BOARD LAYOUT" (4224618/A) on datasheet p.53,
+# top view, pin 1 top-left, y down. Pads as (number, x, y, w, h); the four L-shaped corner pads (1, 7, 13, 19)
+# are two overlapping rectangles with the same number.
+RPM_PADS = (
+    # pin 1: vertical leg 0.4 wide at x -1.625 (top row, y 1.275..1.95), horizontal leg 0.225 high at y 1.4875
+    ("1", -1.625, -1.6125, 0.40, 0.675), ("1", -1.8375, -1.4875, 0.725, 0.225),
+    # left column, pitch 0.5: y = -1, -0.5, 0, 0.5, 1 (drawing y up); ends at x -2.2; short 0.6 / long 0.725
+    ("2", -1.9, -1.0, 0.60, 0.25), ("3", -1.8375, -0.5, 0.725, 0.25), ("4", -1.8375, 0.0, 0.725, 0.25),
+    ("5", -1.8375, 0.5, 0.725, 0.25), ("6", -1.9, 1.0, 0.60, 0.25),
+    # pin 7: vertical leg 0.35 wide at x -1.675 (bottom row y -1.325..-1.95), horizontal leg at y -1.4875
+    ("7", -1.675, 1.6375, 0.35, 0.625), ("7", -1.85, 1.4875, 0.70, 0.225),
+    # bottom row 0.25 x 0.625 at y -1.6375
+    ("8", -1.125, 1.6375, 0.25, 0.625), ("9", -0.625, 1.6375, 0.25, 0.625), ("10", -0.125, 1.6375, 0.25, 0.625),
+    ("11", 0.625, 1.6375, 0.25, 0.625), ("12", 1.125, 1.6375, 0.25, 0.625),
+    ("13", 1.675, 1.6375, 0.35, 0.625), ("13", 1.85, 1.4875, 0.70, 0.225),
+    # right column (bottom to top)
+    ("14", 1.9, 1.0, 0.60, 0.25), ("15", 1.8375, 0.5, 0.725, 0.25), ("16", 1.8375, 0.0, 0.725, 0.25),
+    ("17", 1.8375, -0.5, 0.725, 0.25), ("18", 1.9, -1.0, 0.60, 0.25),
+    ("19", 1.625, -1.6125, 0.40, 0.675), ("19", 1.8375, -1.4875, 0.725, 0.225),
+    # top row 0.25 x 0.675 at y +1.6125, right to left
+    ("20", 1.05, -1.6125, 0.25, 0.675), ("21", 0.25, -1.6125, 0.25, 0.675), ("22", -0.25, -1.6125, 0.25, 0.675),
+    ("23", -1.05, -1.6125, 0.25, 0.675),
+    # centre power bars 0.375 x 1.425: 24 PGND, 25 SW2, 26 VOUT
+    ("24", -0.625, 0.0, 0.375, 1.425), ("25", 0.0, 0.0, 0.375, 1.425), ("26", 0.625, 0.0, 0.375, 1.425),
+)
+
+
+def write_footprints(folder):
+    folder.mkdir(exist_ok=True)
+    name = "Texas_RPM0026A_VQFN-HR-26_4x3.5mm"
+    L = [f'(footprint "{name}" (version 20241229) (generator "dc_design") (generator_version "9.0") (layer "F.Cu")',
+         '  (descr "TI RPM0026A VQFN-HR-26 4.0x3.5mm (TPS55288), land pattern from TI drawing 4224618/A")',
+         '  (tags "VQFN-HR RPM0026A TPS55288") (attr smd)',
+         '  (property "Reference" "REF**" (at 0 -3.2 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))',
+         f'  (property "Value" "{name}" (at 0 3.2 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))']
+    for (x0, y0, x1, y1) in ((-2.0, -1.75, 2.0, -1.75), (2.0, -1.75, 2.0, 1.75), (2.0, 1.75, -2.0, 1.75), (-2.0, 1.75, -2.0, -1.75)):
+        L.append(f'  (fp_line (start {x0} {y0}) (end {x1} {y1}) (stroke (width 0.1) (type solid)) (layer "F.Fab"))')
+    for (x0, y0, x1, y1) in ((-2.45, -2.2, 2.45, -2.2), (2.45, -2.2, 2.45, 2.2), (2.45, 2.2, -2.45, 2.2), (-2.45, 2.2, -2.45, -2.2)):
+        L.append(f'  (fp_line (start {x0} {y0}) (end {x1} {y1}) (stroke (width 0.05) (type solid)) (layer "F.CrtYd"))')
+    L.append('  (fp_circle (center -2.6 -2.1) (end -2.5 -2.1) (stroke (width 0.2) (type solid)) (fill yes) (layer "F.SilkS"))')
+    for (n, x, y, w, h) in RPM_PADS:
+        L.append(f'  (pad "{n}" smd roundrect (at {x} {y}) (size {w} {h}) (layers "F.Cu" "F.Paste" "F.Mask") '
+                 f'(roundrect_rratio 0.2))')
+    L.append(')')
+    (folder / f"{name}.kicad_mod").write_text("\n".join(L) + "\n")
 
 
 def write_symbols(path):
@@ -303,9 +350,12 @@ def build():
         C("10uF/10V", f"VCC_{s}", "GND", size="0603", block="AUX")   # > 4.7uF required
         C("100nF/16V", f"BT1_{s}", f"SW1_{s}", block="AUX")
         C("100nF/16V", f"BT2_{s}", f"SW2_{s}", block="AUX")
-        q = d.part("dc:Q_Dual_NMOS_SO8", "Q", "NCE40ND0812S 40V dual", FP["SOIC8"], lcsc="C502820", block="AUX")
-        q.conn({"G1": f"LG_{s}", "S1": "GND", "D1": f"SW1_{s}",           # die 1 = low side
-                "G2": f"HG_{s}", "S2": f"SW1_{s}", "D2": "+24V_P"})       # die 2 = high side
+        # buck-leg FETs: two singles (Infineon BSC093N04LS G, 40V, 9.3mR@10V, logic level, TDSON-8 5x6) so the
+        # SW1 node is one short copper area between the high-side sources and the low-side drain tab
+        d.part("Transistor_FET:BSC028N06LS3", "Q", f"BSC093N04LSG HS ({s})", FP["TDSON8"], lcsc="C148252",
+               block="AUX").conn(G=f"HG_{s}", D="+24V_P", S=f"SW1_{s}")
+        d.part("Transistor_FET:BSC028N06LS3", "Q", f"BSC093N04LSG LS ({s})", FP["TDSON8"], lcsc="C148252",
+               block="AUX").conn(G=f"LG_{s}", D=f"SW1_{s}", S="GND")
         d.part("Device:L", "L", "6.8uH 12A (MWSA1004S-6R8MT)", FP["L_AUX"], lcsc="C408485", block="AUX").conn(
             {"1": f"SW1_{s}", "2": f"SW2_{s}"})
         for _ in range(4):
@@ -327,7 +377,7 @@ def build():
         ("AUX1", "VAUX1", "PORT_AUX1", "3.6k", "16.5k", "182k"), ("AUX2", "VAUX2", "PORT_AUX2", "3.6k", "16.5k", "182k"),
     ]
     for (p, rail, out, rlim, rimon, rovp) in ports:
-        u = d.part("dc:TPS16630PWP", "U", f"TPS16630PWPR ({p})", FP["EFUSE"], lcsc="C1849461", block="PORTS",
+        u = d.part("dc:TPS16630PWP", "U", f"TPS16630PWPR ({p})", FP["EFUSE_B"], lcsc="C1849461", block="PORTS",
                    Datasheet=DS["TPS1663"])
         u.conn({"IN": rail, "P_IN": rail, "OUT": out, "UVLO": "NRST", "OVP": f"OV_{p}", "dVdT": f"DVDT_{p}",
                 "ILIM": f"ILIM_{p}", "IMON": f"IMON_{p}", "FLT": f"FLT_{p}", "SHDN": f"SHDN_{p}", "GND": "GND", "EP": "GND"})
@@ -365,6 +415,7 @@ def build():
 
 if __name__ == "__main__":
     write_symbols(HERE / "dc.kicad_sym")
+    write_footprints(HERE / "dc.pretty")
     d = build()
     out = d.write(HERE)
     print("wrote", out)

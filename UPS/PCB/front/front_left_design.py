@@ -12,13 +12,12 @@ Run:  /opt/eda/bin/python UPS/PCB/front/front_left_design.py   -> front_left.kic
 Connectors (JST-GH compatible, CJT A1257WV vertical):
   J1  CTRL  (12): 1 +24V_FRONT 2 GND 3 USB_DP 4 USB_DN 5 GND 6 RS485_A 7 RS485_B 8 GND
                   9 BTN_SYS 10 BTN_BAT 11 LED_DATA 12 NTC_INLET          (1:1 with CTRL J2)
-  J2  BTN SYS (4): 1 BTN_SYS_SW (switch NO) 2 GND (switch C) 3 RING_SYS_A (ring LED +) 4 RING_SYS_K (ring LED -)
-  J3  BTN BAT (4): 1 BTN_BAT_SW 2 GND 3 RING_BAT_A 4 RING_BAT_K
-  J4  USB   (4):  1 GND 2 USB_DP 3 USB_DN 4 GND                          (to FRONT-U J1, twisted pair)
-  J5  DISP43 (4): 1 +24V_FRONT 2 GND 3 RS485_A 4 RS485_B                 (19" only: Waveshare 4.3B terminals)
-  J6  DISP28 (6): 1 +5V 2 GND 3 D28_RXD (to display RXD/GPIO44) 4 D28_TXD (from display TXD/GPIO43)
-                  5 D28_DE (from display GPIO18) 6 GND                    (10" only: to the SH1.0 12-pin)
-  J7  NTC lead (JST-PH 2, DNP): 1 NTC_INLET 2 GND                         (alternative to the on-board NTC)
+  J2  BUTTONS (6): 1 BTN_SYS_SW 2 BTN_BAT_SW 3 GND (switch commons) 4 RING_A (ring anodes, +5V via 0R)
+                  5 RING_SYS_K 6 RING_BAT_K
+  J3  USB   (4):  1 GND 2 USB_DP 3 USB_DN 4 GND                          (to FRONT-U J1, twisted pair)
+  J4  DISPLAY (8): 1 VDISP (24V 19" / 5V 10", 0R link) 2 GND 3 RS485_A 4 RS485_B 5 D28_RXD (to 2.8 RXD/GPIO44)
+                  6 D28_TXD (from 2.8 TXD/GPIO43) 7 D28_DE (from 2.8 GPIO18) 8 GND
+                  19": cable uses 1-4 (4.3B terminals). 10": cable uses 1,2,5-8 (SH1.0 12-pin).
 
 Assembly variants (DNP field): see VARIANTS below and DESIGN.md.
 """
@@ -37,6 +36,7 @@ Design.picker = staticmethod(pick.pick)
 FP = {
     "GH12": "Connector_JST:JST_GH_BM12B-GHS-TBT_1x12-1MP_P1.25mm_Vertical",
     "GH6": "Connector_JST:JST_GH_BM06B-GHS-TBT_1x06-1MP_P1.25mm_Vertical",
+    "GH8": "Connector_JST:JST_GH_BM08B-GHS-TBT_1x08-1MP_P1.25mm_Vertical",
     "GH4": "Connector_JST:JST_GH_BM04B-GHS-TBT_1x04-1MP_P1.25mm_Vertical",
     "PH2": "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical",
     "PPAD8": "Package_SO:TI_SO-PowerPAD-8_ThermalVias", "SOIC8": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
@@ -128,18 +128,16 @@ def build():
     w.conn({"VDD": "+5V", "GND": "GND", "DIN": "LED_D6", "OUTR": "RING_SYS_K", "OUTG": "RING_BAT_K"})
     w.NC("DO", "OUTB", "SET")   # SET open = 800 kHz mode (check WS2811 datasheet)
     C("100nF", "+5V", "GND", lcsc="C1525", block="RING (option)").dnp = True
+    # common ring anode (J2 pin 4) from 5V via one link; each cathode to GND via 0R/150R (always on) or the WS2811
+    R("0R ring anode (fit if rings used)", "+5V", "RING_A", size="0603", lcsc="C21189", block="RING (option)").dnp = True
     for k in ("SYS", "BAT"):
-        R("0R (5V ring with built-in R) / 150R (bare LED)", "+5V", f"RING_{k}_A", size="0603", lcsc="C21189",
-          block="RING (option)").dnp = True
-        R("0R always-on (DNP if WS2811)", f"RING_{k}_K", "GND", size="0603", lcsc="C21189",
+        R("0R (5V ring) / 150R (bare LED) always-on; DNP if WS2811", f"RING_{k}_K", "GND", size="0603", lcsc="C21189",
           block="RING (option)").dnp = True
 
     # ------------------------------------------------------------------ inlet NTC
     d.block("NTC", "10k B3950 between NTC_INLET and GND; CTRL holds the 10k 1% pull-up + 100nF. Board edge at the fan intake")
     d.part("Device:Thermistor_NTC", "TH", "10k B3950 1% (CMFB103F3950FANT)", FP["NTC0805"], lcsc="C51597",
            block="NTC").conn({"1": "NTC_INLET", "2": "GND"})
-    d.part("Connector_Generic:Conn_01x02", "J", "NTC lead (DNP)", FP["PH2"], lcsc="C131337", block="NTC",
-           dnp=True).conn({"1": "NTC_INLET", "2": "GND"})
 
     # ------------------------------------------------------------------ display link
     d.block("DISPLAY", "19in: 24V + RS-485 straight to the Waveshare 4.3B. 10in: SP3485EN bridges RS-485 <-> 2.8in UART, 5V from the buck")
@@ -165,15 +163,14 @@ def build():
     gh(12, "CTRL (FRONT harness)", "GH12", "C272988").conn({
         "1": "+24V_FRONT", "2": "GND", "3": "USB_DP", "4": "USB_DN", "5": "GND", "6": "RS485_A", "7": "RS485_B",
         "8": "GND", "9": "BTN_SYS", "10": "BTN_BAT", "11": "LED_DATA", "12": "NTC_INLET", "MP": "GND"})
-    gh(4, "BTN SYSTEM", "GH4", "C225120").conn({"1": "BTN_SYS_SW", "2": "GND", "3": "RING_SYS_A", "4": "RING_SYS_K",
-                                                "MP": "GND"})
-    gh(4, "BTN BATTERY", "GH4", "C225120").conn({"1": "BTN_BAT_SW", "2": "GND", "3": "RING_BAT_A", "4": "RING_BAT_K",
-                                                 "MP": "GND"})
+    gh(6, "BUTTONS", "GH6", "C225122").conn({"1": "BTN_SYS_SW", "2": "BTN_BAT_SW", "3": "GND", "4": "RING_A",
+                                            "5": "RING_SYS_K", "6": "RING_BAT_K", "MP": "GND"})
     gh(4, "USB to FRONT-U", "GH4", "C225120").conn({"1": "GND", "2": "USB_DP", "3": "USB_DN", "4": "GND", "MP": "GND"})
-    gh(4, "DISP43 (24V + RS-485)", "GH4", "C225120", ONLY_19).conn(
-        {"1": "+24V_FRONT", "2": "GND", "3": "RS485_A", "4": "RS485_B", "MP": "GND"})
-    gh(6, "DISP28 (5V + UART)", "GH6", "C225122", ONLY_10).conn(
-        {"1": "+5V", "2": "GND", "3": "D28_RXD", "4": "D28_TXD", "5": "D28_DE", "6": "GND", "MP": "GND"})
+    # one display connector for both builds; VDISP selects 24V (19in, 4.3B) or 5V (10in, 2.8) by a 0R link
+    gh(8, "DISPLAY", "GH8", "C225124").conn({"1": "VDISP", "2": "GND", "3": "RS485_A", "4": "RS485_B", "5": "D28_RXD",
+                                            "6": "D28_TXD", "7": "D28_DE", "8": "GND", "MP": "GND"})
+    opt(R("0R VDISP=24V", "+24V_FRONT", "VDISP", size="0805", lcsc="C17477", block="HARNESS"), ONLY_19)
+    opt(R("0R VDISP=5V", "+5V", "VDISP", size="0805", lcsc="C17477", block="HARNESS"), ONLY_10)
     # chassis: mounting holes on CGND, bonded to GND by 1M || 1nF/2kV as on CTRL
     for _ in range(4):
         d.part("Mechanical:MountingHole_Pad", "H", "M3", FP["HOLE"], block="HARNESS").conn({"1": "CGND"})

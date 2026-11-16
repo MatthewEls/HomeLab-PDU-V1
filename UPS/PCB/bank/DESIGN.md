@@ -383,7 +383,7 @@ pre-charge (pulse only). Put the fan airflow across the FET row.
 |---|---|---|
 | R1 | BQ76942 is not stocked at LCSC/JLC. The BQ76952 (pin-compatible 16S) is not stocked either | Buy from TI/Mouser and consign to JLC, or hand-place. Order early |
 | R2 | The T44007 M4 terminal has no KiCad standard footprint | Resolved: BANK uses PWR's `XFCN_T44007_M4` (UPS/PCB/pwr/pwr.pretty) through `bank/fp-lib-table`. Lead may move it to a shared library |
-| R3 | **Four** power terminals (PACK+, PACK−, BUS+, BUS−), not three: with a low-side shunt, BUS− must return through the board | Update `boards_2u.py` BANK comps and harness H16 (a BUS− wire to the BAT BUS node) |
+| R3 | **Four** power terminals (PACK+, PACK−, BUS+, BUS−), not three: with a low-side shunt, BUS− must return through the board | Update `boards_2u.py` BANK comps (layout §9: the four terminals sit in one row at y = 15 on one short edge, centres x = 7.5 / 20.5 / 33.5 / 46.5; the CAD shows three terminals on the opposite short edge) and harness H16 (a BUS− wire to the BAT BUS node) |
 | R4 | 456-series fuse on the `Fuse_Littelfuse-NANO2-885` land pattern (similar 12 × 4.5 mm body). Cold resistance ≈ 1.1 mΩ estimated | Check the land pattern and resistance against the Littelfuse 456 datasheet at layout |
 | R5 | The TPS1663 is a 5 A breaker (≈ 160 ms limit, then auto-retry), not a continuous regulator | CTRL firmware splits charge current so each bank gets ≤ 5 A, and clears CHG_EN on battery. Bench-test bank-to-bank equalisation |
 | R6 | Pre-charge: PWR pre-charges BAT BUS from the 24 V bus (SI2309 + 100 Ω + SS16, 0.24 A, 0.3–0.7 s pulses toward 24 V, so it crosses the 0.964 × pack threshold). A cold start on battery (no 24 V) uses the BANK black-start path (Q8, 0.2 A, MCU-timed), which bypasses the BQ DSG FETs | Firmware precharges only with no BQ fault active, ≤ 1 s per try. PWR bus capacitance confirmed at about 160 µF effective |
@@ -391,8 +391,71 @@ pre-charge (pulse only). Put the fan airflow across the FET row.
 | R8 | OTP programming conditions (stack voltage, temperature) and the first-boot flow | The MCU writes RAM settings at every boot; OTP is written once in production. Verify the TRM OTP requirements |
 | R9 | NTC model: the kit NTC is B3950, but the BQ default polynomial is for the 103AT (B3435) | Refit the 18K Temperature Model coefficients, or accept about 2 °C error near 45 °C |
 | R10 | LM5050 reverse leakage between near-equal banks (SNVS629F §8.1.1 note 2) | Bench-test two banks within 20 mV of each other |
-| R11 | Board density: 6 TDSON FETs, fuse, shunt, 4 × M4, XH-7, 3 × GH, 3 × PH, 4 fan headers and the ESP module on 54 × 100 | Fan headers J15/J16 can be DNP on the 10" (2 fans). If it still doesn't fit, move to a 2-board stack |
+| R11 | Board density: 6 TDSON FETs, fuse, shunt, 4 × M4, XH-7, 3 × GH, 3 × PH, 4 fan headers and the ESP module on 54 × 100 | Resolved in layout (§9): fits on 54 × 100 with two-sided assembly. Fan headers J15/J16 can be DNP on the 10" |
 | R12 | INTERCONNECT §2 lists BANK as ≈ 88 × 90; the brief and CAD say 54 × 100 | Designed for 54 × 100. Fix the table |
 | R13 | TS2 doubles as wake input and button ADC (ADCIN + 18 k pull-up) | Confirm on the bench that the ADCIN configuration doesn't block SHUTDOWN or the wake |
 | R14 | Found on CTRL (not this board): C20799 polyfuse is rated 6 V but sits on 24 V; status LED C72043 has 0 stock | Lead to fix in `ctrl_design.py` |
 | R15 | The 10" original-depth fit problem (INTERCONNECT §8) also affects where this board goes | Open at the system level |
+
+## 9. Layout (v0.1, `bank_layout.py` + `pcbgen_local.py`)
+
+**Fit:** everything fits on **54 × 100 mm** (4 layers) with the M3 holes at the `boards_2u.py` corners.
+That includes four M4 terminals, F1, the six TDSON FETs, R1 and all connectors. Of the 214 parts,
+84 are on the top and 130 on the bottom.
+* Small passives and small actives (SOT-23 class) go on the back. The board sits on 5 mm standoffs and
+  every back-side part is ≤ 2.5 mm tall.
+* This needs two-sided assembly at JLC.
+
+**Run:**
+```
+/usr/bin/python3 UPS/PCB/bank/pcbgen_local.py UPS/PCB/bank/bank_layout.py [--no-route]
+```
+`pcbgen_local.py` wraps the shared `tools/pcbgen.py` without editing it. It adds three things:
+1. Project footprints from `fp-lib-table` (`pwr:XFCN_T44007_M4`).
+2. The 32 A copper, drawn before routing:
+   * wide locked tracks (`POWER_TRACKS`) on F.Cu and B.Cu;
+   * via fields (`STITCH`, 0.8/0.4 mm vias): 191 vias in total — BUS_P 122, BAT_F 28, DSG_P 16,
+     GND 12, VSS 12, PACK_POS 1.
+3. A configurable "small parts may go on the back" rule (`SMALL_REFS`, `SMALL_AREA`) in a copy of
+   `auto_place`.
+
+**Floor plan (origin top-left, x across 54 mm):**
+
+| y (mm) | Contents |
+|---|---|
+| 0–8 | pre-charge path between the top M3 holes: Q8, 2 × 200 Ω 2512, D11 |
+| 8–23 | **PACK+ · PACK− · BUS− · BUS+**: four T44007 terminals in one row, centres x = 7.5 / 20.5 / 33.5 / 46.5, y = 15 |
+| 23–51 | 32 A stage, a U-shaped loop: PACK+ → F1 (vertical) → BAT_F → Q2/Q3 (DSG) → DSG_P → Q5/Q6 (ideal diode) → BUS_P → up the right edge to BUS+. Return loop: R1 shunt directly under PACK−/BUS−. Pack NTC headers J6/J7 sit between BUS− and the BUS_P riser |
+| 51–63 | 5 A charge row: Q4 (CHG) — U5 TPS16630 — Q9 (charge block); D1/D7 TVS at the pour ends; FAN3 on the right edge |
+| 63–100 | Logic. Left edge: XH-7 cell taps, with the BQ76942 and its cell filters right beside them (out of the power area). Middle: 12 V / 3.3 V supply. Right: ESP32-S3-MINI-1U. Also CAN IN/OUT GH at y 67.5, FAN4 on the right edge, FAN1/FAN2 + FRONT GH on the far edge. Debug header (SMD, DNP), RESET and BOOT on the back |
+
+**High-current copper.** Each section has a wide locked track plus a priority-2/3 pour on **F.Cu and B.Cu**,
+both 2 oz (70 µm). In1 is a solid GND plane, which also carries BUS− back to R1. In2 is left for signals.
+
+| Section | Track | Pour width (each layer) | Cross-section F+B | Current density at 32 A |
+|---|---|---|---|---|
+| PACK+ → F1 | 6.0 mm | 9.8 mm | 1.37 mm² | 23 A/mm² |
+| BAT_F (F1 → DSG drains) | 6.0 + 2 × 4.4 mm | 15 mm | 2.1 mm² | 15 A/mm² |
+| DSG_P (DSG sources → ideal-diode sources) | 2 × 2.6 mm | 15 mm tall, 7 mm long | 2.1 mm² | 15 A/mm² |
+| BUS_P (drains → riser → BUS+) | 2 × 4.4 + 7.0 mm | 11.4 mm riser | 1.6 mm² | 20 A/mm² |
+| VSS / GND return at R1 | 5.0 mm each | 10 mm each + In1 plane | ≥ 1.4 mm² | ≤ 23 A/mm² |
+
+* By IPC-2152, a 10 mm wide 2 oz outer conductor carries roughly 20 A at a 10 °C rise, so the F+B pair
+  carries about 40 A. The narrowest section (PACK+ neck, 9.8 mm) therefore runs at about 0.8 of its 10 °C rating.
+* Copper resistance of the whole loop ≈ 1.2 mΩ (0.245 mΩ/□ per layer, about 10 □ in series per layer, two
+  layers): ≈ 1.2 W at 32 A, already inside the §3.1 budget.
+* The FET pads and F1 are on F.Cu only. The via fields hand the current to B.Cu right next to each pad.
+* Each 0.8/0.4 mm via carries about 2–3 A. There are ≥ 16 per section on the BAT_F/DSG_P/BUS_P
+  transitions, ≥ 40 A per transition.
+
+**Sense routing:** the cell taps (J5 → 20 Ω/220 nF → VC pins) and the BQ76942 sit at y > 63, entirely
+outside the power copper.
+* SRP/SRN start at the net-ties on the R1 pads. They leave the return area as a pair and run down to the
+  filter beside U1, on In2 under the In1 GND plane.
+* Gate nets escape between the two FET rows through the 5 mm channel between the DSG_P tracks
+  (In2 + vias).
+
+**Status:**
+* Placement plus the pre-drawn power copper are DRC-clean apart from unconnected items: 0 clearance,
+  0 short and 0 courtyard errors in a `--no-route` run.
+* Routing waits for the lead's Freerouting update (2.1 drops nets from its `.ses`).

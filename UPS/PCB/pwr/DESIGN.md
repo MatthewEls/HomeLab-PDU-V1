@@ -12,7 +12,7 @@
 - **19":** two HRP-450-24.
 - **10":** one PSU on channel A. The whole **PSU B** block is left unpopulated; those parts carry the field `Variant = 19in only`. The PSUB_OK pull-down stays fitted.
 
-**Target size:** 54 × 130 mm, 4-layer, 2 oz outer.
+**Board size:** 54 × 150 mm (the lead raised it from 54 × 130 mm; see §11), 4-layer, 2 oz outer.
 
 > ## ⚠ Read first: two findings that change the plan
 >
@@ -93,7 +93,7 @@ PSU B+ ─J8─ 1mΩ (INA228 0x41) ─ BSC014N06NS ◄LM5050-1 ─┤
 
 **T44007 footprint** (`pwr.pretty/XFCN_T44007_M4`):
 - Taken from the XFCN drawing: 4 legs on a 5.00 × 10.10 mm grid, Ø1.80 mm holes, 3.2 mm pads.
-- The BANK board uses this part with a placeholder; it can reuse this footprint.
+- The BANK board also uses this footprint, as `pwr:XFCN_T44007_M4` via `bank/fp-lib-table` → `../pwr/pwr.pretty`. **Do not rename or move it.**
 
 **I²C** (CTRL mux channel "PWR"; no pull-ups here except an optional DNP 2.2 k pair):
 
@@ -402,7 +402,7 @@ Ambient inside the 2U electronics bay is assumed to be **50 °C**. Rθ(J-A) on 2
 | Mains-sense OR | BAV70,215 | C2501 | 1.5 M | |
 | TVS | SMCJ33A (bus), SMCJ26A (BAT), SMBJ33A (PSU inputs) | C438109 / C438106 / C19077586 | | |
 | Bulk | ERS1HM471G20OT 470 µF/50 V ×2 | C106666 | 281 934 | THT 10 × 20 mm |
-| Polymer | SM686M063F0800 68 µF/63 V 4.1 A ×6 | C44606724 | 6 048 | |
+| Polymer | SM686M063F0800 68 µF/63 V 4.1 A ×5 | C44606724 | 6 048 | |
 | MLCC | UMK325AB7106KM-P 10 µF/50 V X7R 1210 | C337485 | 216 080 | |
 | M4 terminals ×6 | XFCN T44007 | C481455 | 39 022 | custom footprint `pwr:XFCN_T44007_M4` |
 | Fuses | 0466002.NRHF 2 A; 0451010.MRL 10 A | C3105 / C44479 | | |
@@ -410,7 +410,7 @@ Ambient inside the 2U electronics bay is assumed to be **50 °C**. Rθ(J-A) on 2
 
 ---
 
-## 9. Placement notes for layout (54 × 130 mm)
+## 9. Placement notes for layout (superseded by §11, Layout)
 
 **M4 terminals:** put all six on one long edge, facing the PSUs and busbars. Order: PSU A+, GND, PSU B+, BUS_SW+, GND, BAT+, so each power pair is adjacent.
 - The T44007 is 9.5 × 11.1 mm, so six of them take about 75 mm of edge.
@@ -463,5 +463,78 @@ Ambient inside the 2U electronics bay is assumed to be **50 °C**. Rθ(J-A) on 2
 12. **Inductor footprint:** `L_Pulse_PA4344` matches the land data in both the TMPC1707 and PA4344 datasheets.
 13. **M4 terminal footprint:** drawn from the XFCN drawing; check the first article.
 14. **Pre-charge resistors:** a 4 J pulse into a shorted BAT bus is assumed acceptable for two 2512 1 W resistors. The pulse rating was not verified; firmware must not repeat the pulse if BAT does not rise.
-15. **Board area:** the parts are dense for 54 × 130 mm: 6 M4 terminals, 7 power FETs, a 17 × 17 mm inductor and 2 THT cans. The lead's layout pass may need the bulk caps elsewhere, or a slightly longer board.
+15. **Board area:** 54 × 130 mm did not fit (§11). The board is now 54 × 150 mm with logic on the bottom side.
 16. **No PSU-side current share for the 10"** (single PSU), which is fine. The 10" uses the same 500 W backup cap, but INTERCONNECT says the 10" should be held to its PSU rating. Firmware lowers IAC_REV to 12.5 A (HRP-300) or 18.8 A (HRP-450).
+
+---
+
+## 11. Layout (rev 0.1 draft)
+
+**Files:**
+- `pwr_layout.py`: placement, keep-outs, power pours, stitching.
+- `pcbgen_local.py`: local wrapper around `tools/pcbgen.py`. The shared tool is not edited.
+
+**Run:** `/usr/bin/python3 UPS/PCB/pwr/pcbgen_local.py UPS/PCB/pwr/pwr_layout.py`.
+- `--no-route`: placement and pours only.
+- `--reuse-ses`: re-import the last `pwr.ses` when only pours or stitching changed.
+
+**Outputs:** `pwr.kicad_pcb`, `drc.rpt`, `pwr-top.png`, `pwr-iso.png`, `fab/` (Gerbers, drill, pick-and-place, BOM, STEP).
+
+**What the local wrapper adds:**
+1. It loads the project footprint `pwr:XFCN_T44007_M4`.
+2. Per-side keep-outs (`KEEPOUT_F`, `KEEPOUT_B`), so bottom-side parts stay out of the B.Cu power copper.
+3. Power pours from merged rectangles (`PWR_RECTS`). They are applied on F.Cu, In2.Cu and B.Cu after routing, at priority 2. Pads connect **solid**, not through thermal spokes.
+4. Stitching-via grids on a 1.6 mm pitch per power net, and 4 mm for GND outside the power areas. Every via keeps 0.35 mm from other-net copper and is never placed in a pad.
+5. GND pours connect SMD pads solidly (the BQ25822 exposed pad, the FET sources) and THT pads with thermal reliefs.
+
+### 11.1 Board size
+**54 × 130 mm did not fit.**
+- The 228 footprints need about **6300 mm² of courtyard** (0.35 mm spacing) on a 7020 mm² board. That is 90 % fill before any copper or routing.
+- The biggest consumers are the 6 M4 terminals (990 mm²), 5 polymer caps (540), 19 × 1210 MLCC (410), the inductor (370), 6 TDSON FETs (310), 7 × 2512 shunts (275), the 2 THT cans (255), the 4 M3 pads (240) and the D²PAK (210).
+
+**The lead set 54 × 150 mm** (the hard limit of the 10" column). Both sides are used:
+- **Top:** the power stage, every FET, the inductor, the terminals, the tall capacitors and all connectors.
+- **Bottom** (5 mm standoffs, so parts ≤ 4 mm tall are allowed): the TCA9535, ADS1115, TPS3420, 74LVC1G74, TPS563201 + 2.2 µH, two BQ_IN MLCCs under the HS FET drains, and most 0402/0603 passives.
+
+The 470 µF THT cans stay on PWR.
+
+**Mounting:** 4 × M3 (`MountingHole_3.2mm_M3_Pad_Via`, net CHASSIS) at **(4, 4), (50, 4), (4, 146), (50, 146)** mm, origin top-left, x across the 54 mm width.
+- No extra edge holes. The long edges carry the BQ_IN, BAT and BUS pours.
+- If the lead wants a mid-board support for the inductor's mass, the least harmful spot is **(50, 66)**, beside the DC tap (DC_OUT pour). That needs a 3 mm cut-out in that pour.
+
+### 11.2 Floor plan (y = 0 at the PSU end)
+
+| y (mm) | Left | Middle | Right |
+|---|---|---|---|
+| 0–15 | M4 **PSU A+** (13, 7.6) | M4 **GND** (27, 7.6) | M4 **PSU B+** (41, 7.6) |
+| 15–33 | 1 mΩ shunt, BSC014N06NS, LM5050, INA228 0x40, SMBJ33A | SMCJ33A bus TVS, BAV70 | mirror for PSU B (INA228 0x41) |
+| 33–50 | DC-OK A / NTC A on the edge | 2 × 470 µF, polymer: **bus bulk** | DC-OK B / NTC B on the edge |
+| 50–92 | RAC_SNS → 2 BQ_IN polymers → MLCC row → **2 HS + 2 LS BSC028N06NS** (SW between the columns) | BQ25822 (24, 78) with its passives top + bottom; **BUS spine** x 28.5–35 | 10 A fuse + NCE60P50K + Micro-Fit **J12 (DC tap)**; LMR16006 + 47 µH; **J7 (CTRL GH12)** on the right edge (49.4, 84); bottom: TPS563201, ADS1115, TPS3420, latch, TCA9535 |
+| 88–115 | 17 mm inductor (11, 97) → RBAT_SNS (11, 112) | BQ_L / BAT polymers | 2 mΩ RS (37, 108) → LM5069 + INA228 0x44 |
+| 115–135 | BAT MLCCs, SMCJ26A, pre-charge diode | SS56 | IPB120N06S4-H1 D²PAK (38, 124) |
+| 135–150 | M4 **BAT+** (13, 142.4) | M4 **BUS_SW+** (27, 142.4) | M4 **GND** (41, 142.4) |
+
+**BQ25822 power stage loop:** the HS drains sit on the left-edge BQ_IN copper. The input MLCC row (4 × 10 µF/50 V) is 3 mm above the FETs, with two more directly under the HS drains on the bottom. The LS sources go to GND on the right. The SW copper (F.Cu only, about 9 × 20 mm) joins the HS sources, the LS drains and the inductor pad 1. The hot loop is about 10 × 12 mm.
+
+### 11.3 High-current copper (IPC-2152, 2 oz outer = 70 µm, 1 oz inner = 35 µm assumed)
+
+| Net | Current (max) | Narrowest pour width | Layers | Copper cross-section | Current density |
+|---|---|---|---|---|---|
+| PSU A+ / PSU B+ → shunt | 18.8 A | 11.4 mm | F + In2 + B | 2.0 mm² | 9.4 A/mm² |
+| PSUx_IN (shunt → OR FET) | 18.8 A | 12.5 mm (5 mm long) | F + In2 + B | 2.2 mm² | 8.6 A/mm² |
+| BUS, top area (OR FETs → bulk → RAC) | 37.6 A (2 PSUs) | 53 mm | F + In2 + B | 9 mm² | 4 A/mm² |
+| **BUS spine** (→ LM5069 RS) | 20.9 A | **6.5 mm** | F + In2 + B | 1.14 mm² (≈ 0.95 after cut-outs) | **≈ 22 A/mm²**: IPC-2152 ≈ 15–20 °C rise; the hottest pour |
+| BQ_IN (RAC → HS drains) | 20.9 A | 7.1 mm (edge strip) | F + In2 + B | 1.24 mm² | 17 A/mm² |
+| SW | 30 A pk | 9 mm | F only | 0.63 mm² | short (≤ 20 mm), FET/inductor pads |
+| BQ_L (inductor → RBAT) | 30.4 A | 9.5 mm | F + In2 + B | 1.66 mm² | 18 A/mm² (4 mm long) |
+| **BAT** (RBAT → M4) | 30.4 A (32 A) | 19.8 mm | F + In2 + B | 3.5 mm² | 9 A/mm² |
+| HS_D (RS → D²PAK tab) | 20.9 A | 13 mm | F + In2 + B | 2.3 mm² | 9 A/mm² |
+| BUS_SW (D²PAK source → M4) | 20.9 A | 13.4 mm | F + In2 + B | 2.3 mm² | 9 A/mm² |
+| AON_DCF / DC_OUT (DC tap) | 6 A | 5.8 / 8 mm | F + In2 + B | ≥ 1 mm² | ≤ 6 A/mm² |
+| GND | all returns | In1 solid plane + F/B/In2 pours | 4 layers | — | 4 mm stitching grid |
+
+- Measured zone fill is 75–99 % of each rectangle; the rest is clearance around other nets.
+- Each power net's layers are tied by stitching vias, 0.8/0.4 mm on a 1.6 mm grid. About 470 vias at 2–3 A each.
+- **Kelvin sensing:** the INA228 / BQ25822 / LM5069 sense pins connect to the shunt pads through the same net copper. The pours therefore merge the sense and power paths near the shunts. Hand-route net-ties at the shunt pad centres in a later revision for full accuracy.
+
+### 11.4 Routing / DRC status

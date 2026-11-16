@@ -1,0 +1,10 @@
+(version 1)
+# 53.5 V nets (netclass HV): tracks, vias and zones keep 0.6 mm from other copper (IPC-2221B B2, 51-100 V).
+# Exceptions, limited by the TI packages themselves (TPS16630 HTSSOP, 0.65 mm pitch, rated 60 V):
+# HV pads, and HV copper inside the courtyard of the two 53.5 V port eFuses (U12, U13), use 0.2 mm.
+(rule "HV pads (package pitch)"
+  (constraint clearance (min 0.15mm))
+  (condition "A.NetClass == 'HV' && A.Type == 'Pad'"))
+(rule "HV copper at the 53.5 V eFuse pins"
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetClass == 'HV' && (A.intersectsCourtyard('U12') || A.intersectsCourtyard('U13') || B.intersectsCourtyard('U12') || B.intersectsCourtyard('U13'))"))

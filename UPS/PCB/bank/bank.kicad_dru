@@ -1,0 +1,5 @@
+(version 1)
+# Small passives and THT connector pins embedded in the GND / VSS pours may end up with a single thermal
+# spoke where routed tracks crowd them. One 0.4 mm spoke carries far more than these signal-level pads need.
+(rule "single spoke ok"
+	(constraint min_resolved_spokes 1))

@@ -72,3 +72,69 @@ agents design other boards in parallel, so stay inside your own folder `UPS/PCB/
   - SN65HVD230 CAN; SP3485EN RS-485;
   - TCA9535 expander; TPS1663 eFuse for ports ≤ 6A; LM5069 for higher-current switching; INA228 for power metering.
 - Mounting: M3 holes (`MountingHole:MountingHole_3.2mm_M3_Pad_Via`) at 4mm from the corners, as in `UPS/CAD/boards_2u.py` (`_corner_holes`).
+
+---
+
+# Phase 2: PCB layout (read this when the lead asks you to lay out your board)
+
+**Pipeline:** `UPS/PCB/tools/pcbgen.py`. Run it with the **system** Python, which has KiCad's pcbnew:
+`/usr/bin/python3 UPS/PCB/tools/pcbgen.py UPS/PCB/<board>/<board>_layout.py [--no-route]`.
+
+It runs: netlist from your schematic → KiCad standard footprints → your fixed placements → auto-placement of
+the rest next to the parts they share nets with → outline/zones/net classes → Freerouting 2.1 (headless) →
+zone fill → DRC → Gerbers, drill, pick-and-place, BOM, STEP, renders. All outputs go to `<board>/fab/`,
+`<board>/drc.rpt` and `<board>/<board>-top.png`/`-iso.png`.
+
+**Reference:** `UPS/PCB/ctrl/ctrl_layout.py`. Copy its style. Each layout file defines:
+- `NAME`, `W`, `H` (mm; origin top-left), `LAYERS = 4`.
+- `FIXED = {"=Value": (x, y, rot[, "B"])}`: hand-placed parts, keyed by their schematic **value** (`"=Value#2"`
+  for the 2nd part with that value) or by reference.
+  - Place by hand: every connector (board edges and the CAD positions), big ICs, inductors, power FETs,
+    sense resistors, terminals and mounting holes.
+  - Group each switching converter tightly (input cap, switch, diode/FET, inductor loop).
+- `NEAR = {"=Value": "=OtherValue" | (x, y)}`: optional pull for auto-placed parts.
+- `KEEPOUT = [(x0, y0, x1, y1)]`: areas the auto-placer must not use.
+- `SPACING = 0.6`: courtyard gap that leaves routing channels.
+- `BACK_OK = True`: lets small passives go on the back when the front is full. Only allow it if nothing
+  presses against the back of your board.
+- `ZONES = [("GND", "In1.Cu")]`: zones present **during** routing. Keep In1 as a solid GND plane: the
+  router then gives every GND pad its own via.
+- `ZONES_AFTER = [("GND", "B.Cu"), ("GND", "F.Cu"), ("NET", "F.Cu", (x0, y0, x1, y1), priority)]`: pours added
+  **after** routing.
+  - High-current copper (10–35A paths) belongs here as rectangles on F.Cu/B.Cu/In2.Cu, with priority > 0
+    so it wins over the GND pour.
+  - Size the copper from IPC-2152, 2oz outer: about 3mm width per amp for a 10°C rise is very conservative;
+    use a pour and stitch it with vias.
+- `NETCLASSES = {"Name": dict(width, clearance, via, drill, nets=[patterns])}`.
+
+**Lessons from CTRL. Follow them or the router stalls:**
+1. **Never give GND or 3V3 a width wider than your finest pin** (0.25mm). The plane does the current work.
+   Only nets whose pads are all big (power terminals, inductors, FETs, connectors) get wide classes.
+2. **Leave In2 as a signal layer.** Freerouting cannot route on a layer filled with a pour.
+3. **Set `ROUTE_PASSES = 100`.** It converges late; CTRL needed about 80 passes.
+4. **Through-hole parts block both sides.** The placer handles this, but fixed THT parts near back-side
+   passives need room.
+5. **Target:** DRC with **0 errors and 0 unconnected items** (`grep -E "^\[" drc.rpt | sort | uniq -c`).
+   Starved-thermal warnings on pours are OK if explained.
+
+**Do not edit the shared `tools/pcbgen.py`.** If you need behaviour it lacks:
+- create `<board>/pcbgen_local.py` that imports it and overrides what you need, **or**
+- post-process the board with pcbnew in your own script after it runs (e.g. hand-drawn power copper,
+  stitching vias, custom footprints in `<board>/<board>.pretty` with a project `fp-lib-table`).
+
+Write any footprint KiCad lacks from the datasheet land pattern, then verify the pad numbers against your symbol.
+
+**Board outlines must match the CAD:**
+- PWR 54 × 130, BANK 54 × 100, IO 191 × 49, DC 70 × 74, FRONT-L 30 × 81, FRONT-U 24 × 20.
+- SPDU: his exact Edge_Cuts and hole positions (from his IPC netlist and position file).
+- M3 holes as in `UPS/CAD/boards_2u.py`. Tell the lead if you need a different size or hole pattern;
+  don't change the CAD yourself.
+
+**Report back with:**
+- the DRC summary;
+- the board size and layer usage;
+- the high-current copper widths and current density;
+- the render path;
+- anything you could not resolve.
+
+Also add a "Layout" section to your DESIGN.md.

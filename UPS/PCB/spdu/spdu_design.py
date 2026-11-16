@@ -81,7 +81,7 @@ def build():
     d.part("Connector_Generic:Conn_01x02", "J20", "Sens (JST-PH 2)", FP["PH2"], lcsc="C131337", block="POWER IN").conn(
         {"1": "GND", "2": "+24V"})
     # 24 V sense: 100k / 10k -> 2.18 V at 24 V, 2.36 V at 26 V (ESP ADC 12 dB range ~3.1 V)
-    R("100k", "+24V", "V24_SENSE", block="POWER IN")
+    R("100k", "+24V_LOGIC", "V24_SENSE", block="POWER IN")   # sensed behind the 1A logic fuse (layout: every +24V pad sits in the pour)
     R("10k", "V24_SENSE", "GND", block="POWER IN")
     C("100nF", "V24_SENSE", "GND", block="POWER IN")
     for net in ("+24V", "GND"):
@@ -91,7 +91,7 @@ def build():
     d.block("CHANNELS", "TPS16630 per USB-C channel where F2-F6 were. ILIM 5.11k = 3.52A, IMON 22.1k = 0.617V/A, "
                         "dVdT 47nF = 23.5ms ramp, MODE open = latch-off, SHDN pulled down = OFF at reset")
     # shared UVLO/OVP divider (Fig. 8-3): R1 232k / R2 6.65k / R3 10k -> UVLO rise 17.9 V, OVP 29.8 V
-    R("232k", "+24V", "EF_UVLO", block="CHANNELS")
+    R("232k", "+24V_LOGIC", "EF_UVLO", block="CHANNELS")   # behind the logic fuse: <1 mV drop
     R("6.65k", "EF_UVLO", "EF_OVP", block="CHANNELS")
     R("10k", "EF_OVP", "GND", block="CHANNELS")
     for i in range(1, 6):
@@ -107,6 +107,9 @@ def build():
         R(R_IMON, f"{n}_IMON", "GND", block="CHANNELS")
         C(C_DVDT, f"{n}_DVDT", "GND", block="CHANNELS")
         R("10k", f"{n}_EN", "GND", block="CHANNELS")            # OFF until the ESP drives it high (SHDN leak 10 uA max)
+        R("1k", f"{n}_EN_MCU", f"{n}_EN", block="CHANNELS")     # GPIO -> 3.0 V on SHDN; limits current when overridden
+        d.part("Device:D_Schottky", "D", "BAT54WS", FP["SOD323"], lcsc="C7502694", block="CHANNELS").conn(
+            {"1": "EN_KILL", "2": f"{n}_EN"})                   # button override: pulls SHDN to ~0.3 V
         R("10k", "+3V3", f"{n}_FLT", block="CHANNELS")
         # his per-channel parts, unchanged: SMBJ26A + 470 uF (-> 330 uF/50 V) + 1 uF + 100 nF at the module
         d.part("Device:D_Zener", "D", "SMBJ26A (TVS)", FP["SMB"], lcsc="C19077580", block="CHANNELS").conn(K=f"{n}_OUT", A="GND")
@@ -164,7 +167,7 @@ def build():
             "TXD0": "U0TXD", "RXD0": "U0RXD"}
     for i in range(5):
         pmap[CH_IMON[i]] = f"CH{i + 1}_IMON"
-        pmap[CH_EN[i]] = f"CH{i + 1}_EN"
+        pmap[CH_EN[i]] = f"CH{i + 1}_EN_MCU"
         pmap[CH_FLT[i]] = f"CH{i + 1}_FLT"
     m.conn(pmap)
     m.NC("IO3", "IO10", "IO26", "IO45", "IO46")   # IO26 = PSRAM CS on the N4R2
@@ -189,13 +192,21 @@ def build():
 
     # ------------------------------------------------------------------ his button (J2)
     d.block("BUTTON (J2)", "His latching button: pins 5/6 switched to GND (pin 3); pin 1 = +24V lamp. Read by the ESP "
-                           "(master on/off); 10k series + 10k pull-up survive a 24V short on the harness")
+                           "(master on/off) AND forces all 5 eFuses off in hardware (AO3400A + BAT54WS x5); 10k series + pull-up survive a 24V short")
     d.part("Connector_Generic:Conn_02x03_Counter_Clockwise", "J2", "Button_Input (Mini-Fit Jr 2x3)", FP["MINIFIT"],
            lcsc="C293509", block="BUTTON (J2)", MPN="Molex 39-30-0060 (5569-06A2)").conn(
-        {"1": "+24V", "3": "GND", "5": "BTN", "6": "BTN"}).NC("2", "4")
+        {"1": "+24V_LOGIC", "3": "GND", "5": "BTN", "6": "BTN"}).NC("2", "4")
     R("10k", "+3V3", "BTN", block="BUTTON (J2)")
     R("10k", "BTN", "BTN_MCU", block="BUTTON (J2)")
     C("100nF", "BTN_MCU", "GND", block="BUTTON (J2)")
+    # hardware override (lead, 2026-11-16): button OFF (BTN high) turns the AO3400A on, EN_KILL -> GND, and the five BAT54WS
+    # pull every SHDN to ~0.3 V (< 0.8 V V_SHUTF) through the 1k GPIO resistors, whatever the ESP does.
+    # To disable the override (e.g. a board run without his button): remove the 0R.
+    R("0R", "BTN_MCU", "KILL_G", block="BUTTON (J2)")
+    R("1M", "KILL_G", "GND", block="BUTTON (J2)")
+    d.part("Transistor_FET:AO3400A", "Q", "AO3400A", FP["SOT23"], lcsc="C20917", block="BUTTON (J2)").conn(
+        {"G": "KILL_G", "S": "GND", "D": "EN_KILL"})
+    R("100k", "+3V3", "EN_KILL", block="BUTTON (J2)")
 
     # ------------------------------------------------------------------ fans
     d.block("FANS", "His J17/J18 (3-pin KK, no PWM pin): low-side AO3400A PWM on the fan '-' (pin 1), gate pulled UP = "
@@ -248,7 +259,7 @@ def build():
 
     d.note("SPDU v0.1 - design notes\n"
            "- Board outline, holes, J1/J2/J3-J12/J17/J18/J20 positions: copy from his PCBWay files (DESIGN.md section 1).\n"
-           "- All five eFuses are OFF after reset (SHDN 10k pull-downs); firmware restores the last state.\n"
+           "- All five eFuses are OFF after reset (SHDN 10k pull-downs) and are forced off in hardware while his button is off.\n"
            "- eFuse MODE open = latch-off: firmware reads FLT, then re-arms by toggling SHDN.\n"
            "- IMON: no capacitor (datasheet 8.3.6). Full scale 4A = 2.47V.\n"
            "- Fans run full speed until firmware takes over (gate pull-ups).")

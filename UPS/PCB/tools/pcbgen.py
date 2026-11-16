@@ -35,6 +35,7 @@ from kigen import find, parse, uq  # noqa: E402
 FP_DIR = Path(os.environ.get("KICAD9_FOOTPRINT_DIR", "/usr/share/kicad/footprints"))
 JAVA = os.path.expanduser("~/.local/eda/py/jdk4py/java-runtime/bin/java")
 FREEROUTING = os.path.expanduser("~/.local/eda/freerouting-2.1.0.jar")
+FREEROUTING_19 = os.path.expanduser("~/.local/eda/freerouting.jar")     # v1.9.0
 MM = pcbnew.FromMM
 
 
@@ -108,6 +109,53 @@ class Builder:
             for pat in spec["nets"]:
                 ns.SetNetclassPatternAssignment(pat, cname)
         ns.RecomputeEffectiveNetclasses()
+        # plane layers (default: every layer that has a pre-route zone) are typed "power" so the router
+        # never runs tracks through them
+        self.planes = getattr(self.L, "PLANE_LAYERS", [z[1] for z in getattr(self.L, "ZONES", []) if z[1].startswith("In")])
+
+    def plane_keepouts(self):
+        """A track keep-out over each plane layer: the router may drop vias into the plane but never run
+        tracks on it (typing the layer as 'power' instead makes Freerouting skip GND fan-out vias)."""
+        W, H = self.L.W, self.L.H
+        for ln in self.planes:
+            z = pcbnew.ZONE(self.board)
+            z.SetIsRuleArea(True)
+            z.SetLayer(self.board.GetLayerID(ln))
+            z.SetDoNotAllowTracks(True)
+            z.SetDoNotAllowVias(False)
+            z.SetDoNotAllowPads(False)
+            z.SetDoNotAllowCopperPour(False)
+            z.SetDoNotAllowFootprints(False)
+            o = z.Outline()
+            o.NewOutline()
+            for (x, y) in ((0, 0), (W, 0), (W, H), (0, H)):
+                o.Append(MM(x), MM(y))
+            self.board.Add(z)
+            self.keepouts = getattr(self, "keepouts", []) + [z]
+
+    def edge_keepout(self):
+        """A 0.45 mm track/via keep-out band inside the board edge (FRONT agent): Freerouting doesn't know
+        KiCad's 0.3 mm copper-to-edge clearance. Pads and pours are still allowed in the band."""
+        W, H, e = self.L.W, self.L.H, getattr(self.L, "EDGE_KEEPOUT", 0.45)
+        for (x0, y0, x1, y1) in ((0, 0, W, e), (0, H - e, W, H), (0, 0, e, H), (W - e, 0, W, H)):
+            z = pcbnew.ZONE(self.board)
+            z.SetIsRuleArea(True)
+            z.SetLayerSet(pcbnew.LSET.AllCuMask(self.board.GetCopperLayerCount()))
+            z.SetDoNotAllowTracks(True)
+            z.SetDoNotAllowVias(True)
+            z.SetDoNotAllowPads(False)
+            z.SetDoNotAllowCopperPour(False)
+            z.SetDoNotAllowFootprints(False)
+            o = z.Outline()
+            o.NewOutline()
+            for (x, y) in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+                o.Append(MM(x), MM(y))
+            self.board.Add(z)
+
+    def drop_keepouts(self):
+        for z in getattr(self, "keepouts", []):
+            self.board.Remove(z)
+        self.keepouts = []
 
     def load_fp(self, ref, comp):
         lib, name = comp["fp"].split(":", 1)
@@ -122,8 +170,8 @@ class Builder:
                 f = fp.GetFieldByName(k)
                 if f:
                     f.SetVisible(False)
-        fp.Reference().SetTextSize(V(0.6, 0.6))
-        fp.Reference().SetTextThickness(MM(0.1))
+        fp.Reference().SetTextSize(V(0.8, 0.8))          # JLC minimum silkscreen text height
+        fp.Reference().SetTextThickness(MM(0.15))
         fp.Value().SetVisible(False)
         self.board.Add(fp)
         for pad in fp.Pads():
@@ -281,14 +329,14 @@ class Builder:
                 group.remove(ref)
                 todo.remove(ref)
 
-    def zones(self):
+    def zones(self, key="ZONES"):
         W, H = self.L.W, self.L.H
-        for spec in getattr(self.L, "ZONES", []):
+        for spec in getattr(self.L, key, []):
             net, layer = spec[:2]
             rect = spec[2] if len(spec) > 2 and spec[2] else (0.3, 0.3, W - 0.3, H - 0.3)
             z = pcbnew.ZONE(self.board)
             z.SetLayer(self.board.GetLayerID(layer))
-            z.SetNet(self.netinfo[net])
+            z.SetNet(self.board.FindNet(net) if not self.netinfo.get(net) or key != "ZONES" else self.netinfo[net])
             z.SetIsRuleArea(False)
             z.SetMinThickness(MM(0.2))
             z.SetLocalClearance(MM(0.25)) if hasattr(z, "SetLocalClearance") else None
@@ -296,6 +344,7 @@ class Builder:
             z.SetThermalReliefGap(MM(0.3))
             z.SetThermalReliefSpokeWidth(MM(0.4))
             z.SetAssignedPriority(spec[3] if len(spec) > 3 else 0)
+            z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)     # no floating copper islands
             o = z.Outline()
             o.NewOutline()
             for (x, y) in ((rect[0], rect[1]), (rect[2], rect[1]), (rect[2], rect[3]), (rect[0], rect[3])):
@@ -309,16 +358,67 @@ class Builder:
     def route(self, base):
         dsn, ses = base.with_suffix(".dsn"), base.with_suffix(".ses")
         pcbnew.ExportSpecctraDSN(self.board, str(dsn))
-        cmd = [JAVA, "-Djava.awt.headless=true", "-jar", FREEROUTING, "-de", str(dsn), "-do", str(ses),
-               "-mp", str(getattr(self.L, "ROUTE_PASSES", 40)), "--gui.enabled=false"]
+        # Keep tracks off the plane layers without blocking vias: restrict every net class to the other
+        # copper layers (Freerouting honours "use_layer"; a KiCad keep-out is read as a via keep-out too).
+        planes = getattr(self, "planes", [])
+        if planes:
+            n = self.board.GetCopperLayerCount()
+            ids = [pcbnew.F_Cu] + [getattr(pcbnew, f"In{i}_Cu") for i in range(1, n - 1)] + [pcbnew.B_Cu]
+            names = [self.board.GetLayerName(l) for l in ids]          # (LSET.Seq() is flaky under SWIG)
+            allowed = " ".join(x for x in names if x not in planes)
+            txt = dsn.read_text()
+            # plane nets (e.g. GND) get their own class that may use the plane layer, so the router still
+            # drops fan-out vias / short stubs into the plane; every other class is kept off it
+            plane_nets = {z[0] for z in getattr(self.L, "ZONES", []) if z[1] in planes}
+            for pn in plane_nets:
+                m_ = re.search(r"\n    \(class (\S+)((?:(?!\n    \(class ).)*?)\n    \)", txt, flags=re.S)
+                blocks = list(re.finditer(r"\n    \(class (?:(?!\n    \(class ).)*?\n    \)", txt, flags=re.S))
+                for blk in blocks:
+                    head_end = blk.group(0).find("(circuit")
+                    head = blk.group(0)[:head_end]
+                    if re.search(rf"(?<=[\s(]){re.escape(pn)}(?=[\s)])", head):
+                        new_head = re.sub(rf"(?<=\s){re.escape(pn)}(?=\s)", "", head)
+                        body = blk.group(0)[head_end:]
+                        own = f"\n    (class PLANE_{pn} {pn}\n      " + body.lstrip()
+                        txt = txt.replace(blk.group(0), new_head + body + own.replace("(class PLANE_", "(class PLANE_", 1))
+                        break
+            txt = re.sub(r"(\(class (?:(?!\n    \(class ).)*?)\(circuit\n",
+                         lambda m_: m_.group(0) if m_.group(1).lstrip().startswith("(class PLANE_") else m_.group(1) + f"(circuit\n        (use_layer {allowed})\n", txt, flags=re.S)
+            dsn.write_text(txt)
+        # Freerouting 2.1 does not honour a pass limit from the CLI or its settings file (it only stops when
+        # everything is routed), so use 1.9, which honours -mp and -mt. 1.9 needs a display: a shared Xvfb.
+        disp = os.environ.get("FR_DISPLAY", ":99")
+        if subprocess.run(["pgrep", "-f", f"Xvfb {disp}"], capture_output=True).returncode != 0:
+            subprocess.Popen(["Xvfb", disp, "-screen", "0", "1280x1024x24"], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+            import time
+            time.sleep(2)
+        cmd = [JAVA, "-Xmx" + os.environ.get("FR_HEAP", "4g"), "-jar", FREEROUTING_19, "-de", str(dsn), "-do", str(ses),
+               "-mp", str(getattr(self.L, "ROUTE_PASSES", 100)), "-mt", str(getattr(self.L, "ROUTE_THREADS", 1)),
+               "-oit", str(getattr(self.L, "ROUTE_OIT", 2))]   # stop optimising below 2 % gain (BANK agent)
+        for nc in getattr(self.L, "NO_ROUTE_CLASSES", []):          # e.g. pour-only power nets
+            cmd += ["-inc", nc]
+        env = {**os.environ, "DISPLAY": disp}
         with open(base.parent / "freerouting.log", "w") as log:
             try:
-                subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=getattr(self.L, "ROUTE_TIMEOUT", 2400))
+                subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, timeout=getattr(self.L, "ROUTE_TIMEOUT", 2400))
             except subprocess.TimeoutExpired:
                 log.write("\nTIMEOUT\n")
         if not ses.exists():
             raise SystemExit("Freerouting produced no .ses - see freerouting.log")
         pcbnew.ImportSpecctraSES(self.board, str(ses))
+
+
+def drc_unconnected(board, path):
+    """Unrouted connections as KiCad's DRC counts them (more reliable than the connectivity API here)."""
+    board.Save(str(path))
+    rpt = path.with_suffix(".tmp.json")
+    subprocess.run(["kicad-cli", "pcb", "drc", "--format", "json", "-o", str(rpt), str(path)], capture_output=True)
+    try:
+        data = json.loads(rpt.read_text())
+        return len(data.get("unconnected_items", []))
+    finally:
+        rpt.unlink(missing_ok=True)
 
 
 def outputs(pcb, folder, name, sch):
@@ -339,6 +439,44 @@ def outputs(pcb, folder, name, sch):
             "-o", str(folder / f"{name}-{side}.png"), str(pcb))
     shutil.make_archive(str(fab / f"{name}-gerbers"), "zip", fab / "gerbers")
     return (folder / "drc.rpt").read_text() if (folder / "drc.rpt").exists() else r.stdout
+
+
+def finish(layout_path):
+    """Pick up a saved, (mostly) routed board: one more routing round if anything is left, then silkscreen
+    fix-up, after-route pours, fill and outputs. Usage: pcbgen.py <layout.py> --finish"""
+    layout_path = Path(layout_path).resolve()
+    spec = importlib.util.spec_from_file_location("layout", layout_path)
+    L = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(L)
+    folder, name = layout_path.parent, L.NAME
+    pcb, sch = folder / f"{name}.kicad_pcb", folder / f"{name}.kicad_sch"
+    b = Builder(L, folder)
+    b.board = pcbnew.LoadBoard(str(pcb))
+    b.planes = getattr(L, "PLANE_LAYERS", [z[1] for z in getattr(L, "ZONES", []) if z[1].startswith("In")])
+    for fp in b.board.GetFootprints():
+        fp.Reference().SetTextSize(V(0.8, 0.8))
+        fp.Reference().SetTextThickness(MM(0.15))
+    rip = set(next((a_[6:] for a_ in sys.argv if a_.startswith("--rip=")), "").split(",")) - {""}
+    doomed = [t for t in b.board.GetTracks() if t.GetNetname() in rip]   # rip up named nets: routed again below
+    for t in doomed:
+        b.board.Remove(t)
+    after = [z for z in b.board.Zones() if not z.GetIsRuleArea() and not z.GetLayerName().startswith("In")]
+    for z in after:                                          # outer pours off while routing
+        b.board.Remove(z)
+    if getattr(L, "EDGE_KEEPOUT", 0.45):
+        b.edge_keepout()
+    b.fill()
+    if drc_unconnected(b.board, pcb):
+        print("finish: routing the remaining connections", flush=True)
+        b.route(folder / name)
+        b.fill()
+    for z in list(b.board.Zones()):                          # drop the edge band again
+        if z.GetIsRuleArea():
+            b.board.Remove(z)
+    b.zones("ZONES_AFTER")
+    b.fill()
+    b.board.Save(str(pcb))
+    print(outputs(pcb, folder, name, sch)[-1500:])
 
 
 def main(layout_path):
@@ -371,11 +509,25 @@ def main(layout_path):
     pcb = folder / f"{name}.kicad_pcb"
     b.board.Save(str(pcb))
     b.board = pcbnew.LoadBoard(str(pcb))            # filling/routing a freshly built in-memory board crashes; reload
+    if getattr(b.L, "EDGE_KEEPOUT", 0.45):
+        b.edge_keepout()
     if "--no-route" not in sys.argv:
-        print('step: route', flush=True)
-        b.route(folder / name)
+        # Freerouting can leave a few nets out of its session file; route again (existing wiring is kept
+        # as-is in the next .dsn) until KiCad's own connectivity says nothing is left.
+        for rnd in range(getattr(b.L, "ROUTE_ROUNDS", 4)):
+            print(f'step: route round {rnd + 1}', flush=True)
+            for f in (folder / f"{name}.ses",):
+                f.unlink(missing_ok=True)
+            b.route(folder / name)
+            b.fill()                                     # planes/pours connect GND before counting what's left
+            left = drc_unconnected(b.board, folder / f"{name}.kicad_pcb")
+            print(f'  unconnected after round {rnd + 1}: {left}', flush=True)
+            if left == 0:
+                break
     print('step: fill', flush=True)
-    b.fill()
+    b.drop_keepouts()
+    b.zones("ZONES_AFTER")                          # pours added after routing (e.g. B.Cu GND), so the router
+    b.fill()                                        # gives every pad its own via to the plane
     b.board.Save(str(pcb))
     print('step: outputs', flush=True)
     rpt = outputs(pcb, folder, name, sch)
@@ -383,4 +535,4 @@ def main(layout_path):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    finish(sys.argv[1]) if "--finish" in sys.argv else main(sys.argv[1])

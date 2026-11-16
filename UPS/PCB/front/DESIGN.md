@@ -46,17 +46,13 @@ These columns are the same in both chassis, so one outline works for both.
 
 **Decision:**
 
-- **FRONT-L, 30 × 81 mm, 2-layer.** Mounted parallel to the panel, 3 mm behind its inner face
+- **FRONT-L, 30 × 81 mm, 4-layer** (2 layers did not route; see §6). Mounted parallel to the panel, 3 mm behind its inner face
   (this is the 3 mm light-pipe length already in the CAD).
   - Panel side: only the six 2 × 2 mm LEDs.
   - Rear side: everything else.
   - Two Ø 22 mm cut-outs let the button bodies and nuts pass through.
-  - Local origin is the bottom-left corner. In the panel frame that is (−218, 2) on the 19" and (−105, 2) on the 10".
-  - Button centres: (13, 20) BAT and (13, 62) SYS.
-  - LEDs: (5/13/21, 34) and (5/13/21, 76).
-  - M3 holes: (4, 4), (26, 4), (4, 44), (26, 44).
-    - These are not all corner holes. The top corners are taken by the SYS LED row, so the upper
-      37 mm is supported only by the two mid holes.
+  - It spans panel x −218…−188, y 2…83 on the 19" and x −105…−75 on the 10".
+  - M3 holes and the exact positions, in the rear-view layout frame, are in §6.1. Two holes are mid-board, because the top corners are taken by the harness connector and the SYS LED row.
     - Option: if the chosen button's thread is long enough, clamp the PCB under the button nut
       with a 3 mm spacer.
 - **FRONT-U, 24 × 20 mm, 2-layer.** Mounted *perpendicular* to the panel (board horizontal), on a
@@ -87,12 +83,12 @@ is unwelcome. It would need a custom footprint.
 ```
 CTRL J2 ──GH12──► J1 ─┬─ +24V_FRONT ─ SMBJ33A ─┬─ TPS54360B ─► +5V ─┬─ 74AHCT1G125 ─► WS2812B ×6 ─► (WS2811 rings, DNP)
                       │                        │                    ├─ XC6206 3V3 ─► SP3485EN (10")
-                      │                        └──────────────► J5 DISP43 (19": 24V + A/B)
-                      ├─ RS485_A/B ─ SM712 ─┬─ J5 (19") │ SP3485EN ◄► J6 DISP28 UART (10") + 120R (10")
-                      ├─ USB_DP/DN ──────────── J4 ──GH4──► FRONT-U: USBLC6 ─ USB-C (Rd 5.1k)
-                      ├─ BTN_SYS/BAT ◄─ 100R ◄─ PESD5V0S2BT ◄─ J2/J3 (panel buttons)
+                      │                        └─ 0R (19") ──► VDISP ─► J4 DISPLAY pin 1  (10": 0R from +5V)
+                      ├─ RS485_A/B ─ SM712 ─┬─ J4 pins 3/4 (19") │ SP3485EN ◄► J4 pins 5-7 UART (10") + 120R (10")
+                      ├─ USB_DP/DN ──────────── J3 ──GH4──► FRONT-U: USBLC6 ─ USB-C (Rd 5.1k)
+                      ├─ BTN_SYS/BAT ◄─ 100R ◄─ PESD5V0S2BT ◄─ J2 (both panel buttons, GH6)
                       ├─ LED_DATA ─► 100R/100k pd ─► shifter
-                      └─ NTC_INLET ─ 10k B3950 (board edge at the fan intake) │ J7 lead (DNP)
+                      └─ NTC_INLET ─ 10k B3950 (board edge at the fan intake)
 ```
 
 ---
@@ -104,24 +100,20 @@ All harness connectors are JST-GH compatible: CJT A1257WV-S vertical. MP pads go
 | Ref | Board | Pins |
 |---|---|---|
 | J1 CTRL (GH12, C272988) | L | 1 +24V_FRONT · 2 GND · 3 USB_DP · 4 USB_DN · 5 GND · 6 RS485_A · 7 RS485_B · 8 GND · 9 BTN_SYS · 10 BTN_BAT · 11 LED_DATA · 12 NTC_INLET. 1:1 with CTRL J2 |
-| J2 BTN SYSTEM (GH4, C225120) | L | 1 BTN_SYS_SW (switch NO) · 2 GND (switch C) · 3 RING_SYS_A (ring LED +) · 4 RING_SYS_K (ring LED −) |
-| J3 BTN BATTERY (GH4) | L | 1 BTN_BAT_SW · 2 GND · 3 RING_BAT_A · 4 RING_BAT_K |
-| J4 USB link (GH4) | L | 1 GND · 2 USB_DP · 3 USB_DN · 4 GND |
-| J5 DISP43 (GH4), **19" only** | L | 1 +24V_FRONT · 2 GND · 3 RS485_A · 4 RS485_B. Cable to the 4.3B screw terminals (ferrules) |
-| J6 DISP28 (GH6, C225122), **10" only** | L | 1 +5V · 2 GND · 3 D28_RXD (→ display RXD, GPIO44) · 4 D28_TXD (← display TXD, GPIO43) · 5 D28_DE (← display GPIO18) · 6 GND. Cable to the display's SH1.0 12-pin |
-| J7 NTC lead (JST-PH 2, C131337), DNP | L | 1 NTC_INLET · 2 GND |
-| J1 USB link (GH4) | U | 1 GND · 2 USB_DP · 3 USB_DN · 4 GND |
-| J2 USB-C (C165948) | U | USB 2.0, 16-pin. CC1/CC2 Rd 5.1k. SBU NC. Shell to CGND |
+| J2 BUTTONS (GH6, C225122) | L | 1 BTN_SYS_SW (SYS switch NO) · 2 BTN_BAT_SW · 3 GND (both switch commons) · 4 RING_A (both ring anodes, +5V via 0R) · 5 RING_SYS_K · 6 RING_BAT_K. A Y-cable to the two buttons |
+| J3 USB link (GH4, C225120) | L | 1 GND · 2 USB_DP · 3 USB_DN · 4 GND |
+| J4 DISPLAY (GH8, C225124) | L | 1 VDISP · 2 GND · 3 RS485_A · 4 RS485_B · 5 D28_RXD (→ 2.8 RXD, GPIO44) · 6 D28_TXD (← 2.8 TXD, GPIO43) · 7 D28_DE (← 2.8 GPIO18) · 8 GND. VDISP = +24V (19", 0R link) or +5V (10", 0R link). 19" cable uses pins 1–4 → 4.3B screw terminals. 10" cable uses 1, 2, 5–8 → the display's SH1.0 12-pin |
+| J2 USB link (GH4) | U | 1 GND · 2 USB_DP · 3 USB_DN · 4 GND |
+| J1 USB-C (C165948) | U | USB 2.0, 16-pin. CC1/CC2 Rd 5.1k. SBU NC. Shell to CGND |
 
 **Assembly variants:**
 
 | Part | 19" | 10" |
 |---|---|---|
-| J5 DISP43 | fit | DNP |
-| J6 DISP28, SP3485EN, XC6206P332, its 2 × 1µF + 100nF, 3 × 100R, 2 × 10k | DNP | fit |
+| 0R +24V_FRONT → VDISP | fit | DNP |
+| 0R +5V → VDISP, SP3485EN, XC6206P332, its 2 × 1µF + 100nF, 3 × 100R, 2 × 10k | DNP | fit |
 | 120R RS-485 termination | DNP (the 4.3B board terminates; see R4) | fit (FRONT is the far end of the front branch) |
 | WS2811 + 100nF, ring resistors / 0R links | DNP by default (option) | same |
-| J7 NTC lead | DNP (on-board NTC fitted) | same |
 
 ---
 
@@ -213,11 +205,11 @@ Both fit CTRL's 0.5A-hold branch fuse and one GH contact (1A).
 - CTRL already has a 10k pull-up to 3.3V and a 100R series resistor on BTN_SYS / BTN_BAT. BTN_SYS also goes to PWR's force-off controller.
 - On FRONT: button lead → PESD5V0S2BT (dual 5V ESD, C49338) → **100R** → BTN_x, with **100 nF** to GND.
 - Debounce time constant: τ = 10k·100n = 1 ms. That doesn't affect the 10 s force-off hold.
-- **Ring LED (optional, DNP).** The connector carries the ring anode and cathode.
-  - Option A, always on: fit Rring (0R for a 5V ring with a built-in resistor, or 150R for a bare
-    3V LED: (5 − 3)/150 ≈ 13 mA) and the 0R from cathode to GND.
-  - Option B, dimmable: fit Rring and the **WS2811** (C114581). It is chain index 6, after LED 5,
-    and sinks a constant ≈ 18.5 mA (OUTR = SYS ring, OUTG = BAT ring). Leave the 0R links DNP.
+- **Ring LED (optional, DNP).** J2 carries a common ring anode (RING_A, +5V via one 0R link) and one cathode per ring.
+  - Option A, always on: fit the anode 0R and, per ring, a cathode resistor to GND (0R for a 5V ring
+    with a built-in resistor, or 150R for a bare 3V LED: (5 − 3)/150 ≈ 13 mA).
+  - Option B, dimmable: fit the anode 0R and the **WS2811** (C114581). It is chain index 6, after LED 5,
+    and sinks a constant ≈ 18.5 mA (OUTR = SYS ring, OUTG = BAT ring). Leave the cathode resistors DNP.
   - The WS2811 SET pin is left open. Check the WS2811 datasheet for its speed mode (800 kHz needed; see R7).
 
 ### 4.4 Inlet NTC
@@ -226,11 +218,11 @@ Both fit CTRL's 0.5A-hold branch fuse and one GH contact (1A).
 - CTRL has the 10k 1% pull-up to 3.3V and the 100 nF, so the reading is 1.65V at 25°C.
 - No 100R series resistor on this line: it is analog, and 100R would add a 1% error.
 - **Placement:** the right-hand edge of FRONT-L, on a slotted tongue in the BAT fan's intake path, as far as possible from the buck.
-- J7 (JST-PH 2, DNP) takes a lead-mounted NTC instead.
+- The JST-PH lead option was dropped in the layout pass to free board space. The on-board NTC sits at the fan-side edge.
 
 ### 4.5 Display link
 
-- **19":** J5 passes +24V_FRONT and RS485_A/B straight to the Waveshare ESP32-S3-Touch-LCD-**4.3B**
+- **19":** J4 (via the 0R VDISP link) passes +24V_FRONT and RS485_A/B straight to the Waveshare ESP32-S3-Touch-LCD-**4.3B**
   (7–36V input, RS-485 on its terminal block).
   - SM712 TVS on A/B at FRONT, since the display cable leaves the board.
   - No termination here (see R4).
@@ -276,28 +268,110 @@ Stock figures are from the offline JLC database, 2026-11.
 | NTC 10k B3950 0805 | C51597 | ext | 17.9k |
 | TYPE-C-31-M-12 | C165948 | ext | 368k |
 | USBLC6-2SC6 | C7519 | ext | 32.3k |
-| GH12 / GH6 / GH4 | C272988 / C225122 / C225120 | ext | |
+| GH12 / GH8 / GH6 / GH4 | C272988 / C225124 / C225122 / C225120 | ext | |
 
 The other passives are picked automatically into `passives.json`.
 
 ---
 
-## 6. Layout notes
+## 6. Layout
 
-- **FRONT-L**
-  - Panel side: LEDs only. Every other part goes on the rear side (parts no taller than 2 mm on the
-    panel side, because the board sits 3 mm from the panel).
-  - Keep 1 mm clear around the Ø 22 cut-outs.
-  - J1 (GH12) along the bottom strip (y 0–9), with its latch facing the rear.
-  - Button leads J2/J3 beside their buttons.
-  - Buck in the middle strip (y 37–51), left side. Keep a tight SW node: TPS54360 → SS36 → L, with the input caps next to VIN/GND.
-  - NTC on the right edge, away from the buck.
-  - The USB pair J1 → J4 runs over unbroken GND.
-- **FRONT-U:** the receptacle is flush with the front edge (mouth about 0.5 mm behind the panel's
-  inner face). The USBLC6 goes right behind it, then J1 at the rear edge.
-- **Hot parts:** TPS54360 PowerPAD (thermal vias to bottom GND), SS36, the inductor. Total about 0.6W.
+Run with the system Python. `pcbgen_local.py` wraps `tools/pcbgen.py` (unchanged) and adds two things:
+- the round button cut-outs in Edge.Cuts (layout `CUTOUTS`);
+- per-board outputs, because both boards share this folder: `drc_<name>.rpt` and `fab_<name>/`.
 
----
+```
+/usr/bin/python3 UPS/PCB/front/pcbgen_local.py UPS/PCB/front/front_left_layout.py [--no-route]
+/usr/bin/python3 UPS/PCB/front/pcbgen_local.py UPS/PCB/front/front_usb_layout.py
+```
+
+### 6.1 FRONT-L: 30 × 81 mm, 4-layer
+
+- **Why 4 layers:** on 2 layers Freerouting was still leaving 17–22 nets unrouted after 150 passes. On 4 layers it gets down to 3–5.
+- **Layer use:**
+  - F.Cu: the rear side, facing into the chassis.
+  - In1: solid GND.
+  - In2: signal.
+  - B.Cu: the panel side.
+
+**Coordinates.** The layout is drawn as seen from the **rear**, with the origin at the top-left. Board to panel:
+
+| Chassis | x | y |
+|---|---|---|
+| 19" | px = −188 − bx | py = 83 − by |
+| 10" | px = −75 − bx | py = 83 − by |
+
+**Panel alignment, read back from the generated `.kicad_pcb`:**
+
+| Item | Board (bx, by) | 19" panel (px, py) | 10" panel |
+|---|---|---|---|
+| SYS button cut-out Ø22 | (17, 19) | (−205, 64) ✓ | (−92, 64) ✓ |
+| BAT button cut-out Ø22 | (17, 61) | (−205, 22) ✓ | (−92, 22) ✓ |
+| SYS LEDs G / A / R (B.Cu) | (25 / 17 / 9, 5) | (−213 / −205 / −197, 78) ✓, 14 mm above, 8 mm pitch | (−100 / −92 / −84, 78). Needs the 10" CAD at 8 mm pitch (R1) |
+| BAT LEDs G / A / R (B.Cu) | (25 / 17 / 9, 47) | (−213 / −205 / −197, 36) ✓ | as above |
+| M3 holes | (3.6, 40), (26.4, 40), (3.6, 77.4), (26.4, 77.4) | | |
+
+The upper hole pair isn't at the corners: the top corners are taken by the J1 harness connector and the SYS LED row.
+
+**Placement:**
+- **J1 CTRL (GH12):** top edge, F.
+- **SMBJ33A:** top-left corner.
+- **J2 BUTTONS (GH6) and J3 USB link (GH4):** rotated 90°, in the fan-side strip between the cut-outs.
+- **J4 DISPLAY (GH8):** bottom edge, between the lower holes.
+- **Buck:** in the middle strip, F, as one tight cluster.
+  - TPS54360 at (11.5, 34).
+  - FNR6045 at (19.6, 35.4); its SW pad faces the IC's SW pin.
+  - SS36 at (16, 41.3), with K under L1 pad 1 and A next to Cin.
+  - Cin 4.7 µF on F, plus a second one on B directly behind VIN.
+  - 2 × 22 µF next to L1 pad 2.
+- **B.Cu, the panel side (3 mm gap):**
+  - only the six LEDs;
+  - the two SOIC-8s (SP3485EN, WS2811; 1.75 mm tall) behind the buck in the middle strip, clear of the PowerPAD thermal vias;
+  - 0402/0603 passives.
+- **NTC:** pulled to the fan-side edge at (1.5, 61), beside the BAT cut-out. Rear-view bx = 0 is panel x −188, next to the BAT fan intake.
+
+**Copper widths:**
+
+| Class | Nets | Width | Current | Density (1 oz, 35 µm) |
+|---|---|---|---|---|
+| Power | +24V_FRONT, SW_5V, VDISP | 0.5 mm | ≤ 0.35 A (24V); SW ≤ 1.7 A peak, a short trace | 20 A/mm² at 24V; inside the IPC-2152 10 °C limit (≈ 1.5 A for 0.5 mm external) |
+| Rail5 | +5V | 0.4 mm | ≤ 1 A (10") | 71 A/mm²; IPC-2152 external 0.4 mm ≈ 1.2 A at 10 °C rise |
+| Supply | GND, +3V3 | 0.25 mm | — | GND is carried by the In1 plane and the F/B pours |
+
+There is no current above 1 A on this board, so no pour copper is needed.
+
+**DRC, routed (Freerouting 1.9, one round):**
+- **0 errors, 0 unconnected.**
+- 10 starved-thermal items on the F/B GND pours. These are single-spoke reliefs on small pads; the In1 plane connects every one of them by vias.
+- Copper use: F.Cu 276 track segments, B.Cu 343, In2 151, 95 vias. No tracks on In1, which stays a solid GND plane.
+
+**What `pcbgen_local.py` adds for this board:**
+- The Ø22 cut-outs in Edge.Cuts.
+- Track/via keep-out rule areas: a ring 0.5 mm outside each cut-out, and a 0.45 mm band along the outer edge. Without them, Freerouting ran copper 0.15–0.27 mm from the board edge.
+- Island removal on the pours.
+- Per-board output names.
+
+### 6.2 FRONT-U: 24 × 20 mm, 2-layer
+
+- **Orientation:** horizontal, component side up. y = 0 is the panel edge.
+- **USB-C (HRO TYPE-C-31-M-12):**
+  - Placed at (12, 3.4), rotated 180°. The mouth overhangs y = 0 by 0.25 mm; the pads are at the rear (y 7.45).
+  - The receptacle centre sits about 1.6 mm above the PCB top. So the PCB top goes at panel y ≈ 41.4, which puts the opening's centre at y 43.
+- **USBLC6:** at (12, 10.95), in line with D+/D−.
+- **GH4:** at (12, 16.5), between the two M3 holes at (3.6, 16.4) and (20.4, 16.4).
+- **DRC (routed):** **0 violations, 0 unconnected.**
+- **Widths:**
+  - USB_D* 0.3 mm. That isn't a controlled 90 Ω pair, but the trace is < 15 mm at full speed, so this is acceptable.
+  - GND/VBUS 0.25 mm.
+
+### 6.3 Renders and fab outputs
+
+- Renders: `front_left-top.png`, `front_left-iso.png`, `front_usb-top.png`, `front_usb-iso.png`.
+- Fab outputs: `fab_front_left/` and `fab_front_usb/` (Gerbers + drill zip, pick-and-place, BOM, STEP).
+
+### 6.4 Open layout items
+
+- **Placement constraints still to confirm:** the button nut must clear the Ø22 cut-out (R5). The lead is adding the 10" 8 mm LED pitch (R1), the FRONT holes and the FRONT-U L-bracket to the CAD.
 
 ## 7. Open risks and questions
 
@@ -311,14 +385,14 @@ The other passives are picked automatically into `passives.json`.
     - whether the 12-pin carries 5V (otherwise feed 5V by a USB-C pigtail into the display's own port);
     - whether IO18 is on that header;
     - the V2 board (shipping since 2026-06) pin-out.
-  - J6 is a GH6, so the pin mapping lives in the cable.
+  - J4 is a GH8, so the pin mapping lives in the cable.
 - **R3 — Waveshare 4.3B power and RS-485 terminal pin-out** and its current at 24V are not confirmed (estimated ≈ 3.5W).
 - **R4 — 4.3B on-board 120R termination:** assumed present (jumper or resistor). If not, fit FRONT's 120R in the 19" build as well.
 - **R5 — Button mechanics:** the nut size of the 16 mm button and its terminal type (solder lug vs.
   quick-connect) set the PCB cut-out (Ø 22 assumed) and the button harness. Ring LED voltage is unknown.
 - **R6 — Buck short-circuit:** in a hard 5V short the inductor saturates, because Isat 2.7A is
   below the 4.5–6.8A switch limit. The IC's frequency foldback protects it.
-  - The 5V only leaves the board on J6 (10"). A 10 µH / 3.5A Isat part (FNR6045S100MT, C168076) is a drop-in if wanted.
+  - The 5V only leaves the board on J4 pin 1 (10"). A 10 µH / 3.5A Isat part (FNR6045S100MT, C168076) is a drop-in if wanted.
   - Ripple would rise to about 0.7A, which is still fine for the compensation.
 - **R7 — WS2811 SET pin:** left open. Confirm open = 800 kHz in the WorldSemi datasheet (some clones invert it).
 - **R8 — FRONT-U bracket:** an L-bracket from the panel is needed (CAD). The alternative is a vertical USB-C on a parallel board, which needs a custom footprint.

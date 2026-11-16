@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "io")(type "KiCad")(uri "${KIPRJMOD}/io.pretty")(options "")(descr "IO custom footprints: XFCN T44007 M4 terminal, Lian Xin XDUF-0426-081 stacked USB-A"))
+)

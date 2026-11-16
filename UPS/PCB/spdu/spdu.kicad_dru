@@ -1,0 +1,6 @@
+(version 1)
+# Small 0402/0603 GND pads in the F/B GND pours often get one thermal spoke (the other is blocked by a track);
+# they are also tied to the In1 plane by their own via, so one spoke is enough.
+(rule "gnd_pour_spokes"
+	(condition "A.Type == 'Zone' && A.NetName == 'GND'")
+	(constraint min_resolved_spokes (min 1)))

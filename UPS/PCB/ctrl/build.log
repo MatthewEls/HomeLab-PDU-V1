@@ -5,4 +5,19 @@ step: b.resolve(comps)
 step: b.place_fixed()
 step: b.auto_place(nets)
 step: b.zones()
-step: route
+step: route round 1
+  unconnected after round 1: 0
+step: fill
+step: outputs
+** Drc report for ctrl.kicad_pcb **
+** Created on 2026-11-16T19:04:58+0200 **
+** Report includes: Errors **
+
+** Found 0 DRC violations **
+
+** Found 0 unconnected pads **
+
+** Found 0 Footprint errors **
+
+** End of Report **
+

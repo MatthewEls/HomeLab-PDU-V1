@@ -58,7 +58,7 @@ FP = {
     "GH6": "Connector_JST:JST_GH_BM06B-GHS-TBT_1x06-1MP_P1.25mm_Vertical",
     "PH2": "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical",
     "FAN": "Connector:FanPinHeader_1x04_P2.54mm_Vertical",
-    "DBG": "Connector_PinHeader_1.27mm:PinHeader_1x08_P1.27mm_Vertical",
+    "DBG": "Connector_PinHeader_1.27mm:PinHeader_1x08_P1.27mm_Vertical_SMD_Pin1Left",   # SMD: fits on the back
     "HOLE": "MountingHole:MountingHole_3.2mm_M3_Pad_Via",
 }
 LC = {  # LCSC codes of the non-passive parts (stock checked in the offline JLC DB, see DESIGN.md BOM)

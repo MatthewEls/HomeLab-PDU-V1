@@ -1,0 +1,15 @@
+** Drc report for pwr.kicad_pcb **
+** Created on 2026-11-16T18:16:29+0200 **
+** Report includes: Errors **
+
+** Found 0 DRC violations **
+
+** Found 1 unconnected pads **
+[unconnected_items]: Missing connection between items
+    Local override; error
+    @(24.3800 mm, 66.5800 mm): Pad 1 [BQ_ACUV] of R23 on F.Cu
+    @(23.2500 mm, 75.0625 mm): Pad 34 [BQ_ACUV] of U5 on F.Cu
+
+** Found 0 Footprint errors **
+
+** End of Report **

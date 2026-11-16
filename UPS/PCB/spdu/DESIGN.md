@@ -90,7 +90,8 @@ Coordinates below are in his KiCad frame (mm, y negative down). The board is x 5
 | ESP32-S3-MINI-1U-N4R2 | U8 |
 | LMR16006X 24→12 V, TPS563201 12→3.3 V | U6, U7 |
 | SP3485EN RS-485 + SM712 + 120 R | U9 |
-| 2 × AO3400A low-side fan switches + tach conditioning | Q1, Q2 |
+| 2 × AO3400A low-side fan switches + tach conditioning | Q2, Q3 |
+| Button hardware override: AO3400A + 5 × BAT54WS + 1 k per EN | Q1 |
 | USBLC6-2SC6 for the front USB service port | U10 |
 | J30 CTRL (GH-4), J31 FRONT (GH-8), J32 UART debug (DNP) | |
 | 10 k B3950 board NTC, 24 V divider, status LED, BOOT/RESET | |
@@ -147,6 +148,7 @@ ESP32-S3: IMON×5, V24, NTC (ADC1) · EN×5 · FLT×5 · RS-485 (J30) · fan PWM
 
 ### 24 V sense
 - 100 k / 10 k gives 2.18 V at 24 V and 2.36 V at 26 V.
+- **Taken from +24V_LOGIC** (behind the 1 A logic fuse F2), like the eFuse UVLO/OVP divider and his button lamp (J2.1). In the layout every pad on the main `+24V` net then sits inside a +24V pour, so the bus is never routed as a track. The fuse drops < 1 mV at these currents.
 - The ESP32-S3 ADC at 12 dB attenuation reads up to ≈ 3.1 V. 100 nF filter.
 
 ### Board NTC
@@ -188,6 +190,15 @@ ESP32-S3: IMON×5, V24, NTC (ADC1) · EN×5 · FLT×5 · RS-485 (J30) · fan PWM
 - **Wiring:** BTN (J2.5/6) has a 10 k pull-up to 3.3 V, then 10 k in series to the GPIO, with 100 nF (τ = 1 ms debounce).
 - **Logic:** the button is latching, so low = ON. It is the master on/off; firmware switches all channels off when it is released.
 - **24 V fault:** if the harness shorts 24 V onto BTN (J2.1 is adjacent), about 2 mA flows into the 3.3 V rail and about 2 mA into the GPIO clamp. Both are survivable.
+- **Hardware override (added at the lead's request, so a hung ESP can't hold the ports on):**
+  - Button OFF means BTN is high. BTN_MCU drives AO3400A Q1 through a 0 R, with 1 M to GND.
+  - Q1 pulls EN_KILL to GND, with 100 k to 3.3 V when Q1 is off.
+  - One BAT54WS per channel (anode CHn_EN, cathode EN_KILL) then clamps every eFuse SHDN pin.
+  - The ESP drives each SHDN through **1 k** with the 10 k pull-down: 3.3 × 10/11 = 3.0 V when on (> 2 V V_SHUTR).
+  - When overridden, the GPIO sources (3.3 − 0.3)/1 k = 3 mA into the diode, and SHDN sits at ≈ 0.3–0.35 V (< 0.8 V V_SHUTF), so the channel is off whatever the firmware does.
+  - With the button ON, BTN is low, Q1 is off, the diodes are reverse-biased (leakage ≤ 2 µA × 10 k = 20 mV), and the ESP has full control.
+  - The gate is taken from BTN_MCU, which the 10 k series resistor and the ESP clamp hold below 3.6 V even with 24 V on the harness, keeping it within Q1's ±12 V V_GS.
+  - **To run without his button** (J2 unplugged reads as OFF), remove the 0 R. The 1 M then holds Q1 off.
 
 ### RS-485
 - **Transceiver:** SP3485EN, with DE/RE tied together and pulled down by 10 k (receive by default).
@@ -210,7 +221,7 @@ ESP32-S3: IMON×5, V24, NTC (ADC1) · EN×5 · FLT×5 · RS-485 (J30) · fan PWM
 | Current limit | R_ILIM = 5.11 k | Eq. 6: I_OL = 18 / R_ILIM[kΩ] | **3.52 A** (±7 % → 3.28–3.77 A). Nominal 65 W load at 24 V = 2.94 A. R_ILIM ≥ 3 k keeps the UL 2367 condition |
 | Current monitor | R_IMON = 22.1 k | Eq. 9: V = I × 27.9 µA/A × R | **0.617 V/A**: 2.17 V at the limit, 2.47 V at 4 A (< 4 V max). Gain ±6 % at 2–6 A. **No capacitor** on IMON (§8.3.6) |
 | Soft start | C_dVdT = 47 nF | Eq. 2: t = 20.8×10³ × V_IN × C | t = 23.5 ms. Eq. 1: I_inrush = C_OUT × V_IN / t = 350 µF × 24 / 23.5 ms = **0.36 A**. Eq. 3: P_D = 0.5 × 24 × 0.36 = 4.3 W for 23 ms. Thermal regulation (§8.3.1.1) backs this up |
-| UVLO / OVP | Shared divider R1 232 k / R2 6.65 k / R3 10 k (Fig. 8-3, V_UVLOR = V_OVPR = 1.2 V, falling 1.12 V) | UV_rise = 1.2 × 248.65 / 16.65; OV = 1.2 × 248.65 / 10 | UVLO **17.9 V** rising / 16.7 V falling. OVP **29.8 V** rising / 27.8 V falling. Protects the XPM52C (8–30 V). Divider current 97 µA |
+| UVLO / OVP | Shared divider R1 232 k / R2 6.65 k / R3 10 k (Fig. 8-3, V_UVLOR = V_OVPR = 1.2 V, falling 1.12 V) | UV_rise = 1.2 × 248.65 / 16.65; OV = 1.2 × 248.65 / 10 | UVLO **17.9 V** rising / 16.7 V falling. OVP **29.8 V** rising / 27.8 V falling. Protects the XPM52C (8–30 V). Divider current 97 µA. Fed from +24V_LOGIC |
 | Fault response | MODE open | Table 8-1 | **Latch-off.** FLT goes to the ESP (10 k pull-up to 3.3 V). Firmware re-arms by toggling SHDN |
 | On/off | SHDN: 10 k pull-down + GPIO | §6.5: rising 2 V, falling 0.8 V, leakage ≤ 10 µA | 10 k × 10 µA = 0.1 V, so **OFF at reset**. A 3.3 V GPIO turns it on |
 | PGOOD | Not connected (allowed by Table 5-1) | | |
@@ -253,29 +264,96 @@ Passives are picked automatically (`passives.json`). J3–J12 are bare pads: the
 
 ---
 
-## 6. Layout notes (board 90 × 130, 2-layer, 2 oz, as his)
+## 6. Layout
 
-**High-current path:** J1 (top left) → F1 → +24V bus → U1–U5 → module pads at the bottom edge, about 15 A in total. Use wide pours on both layers, as he does.
-- Each eFuse sits where its old F2–F6 fuse was (x ≈ 67.6 / 81.4 / 98.4 / 115.4 / 132.4, y ≈ −114). The +24V pour runs above it and CHn_OUT runs down to its 330 µF and module pad.
-- The 330 µF caps stay at his C5–C9 positions (y −130) and the TVS diodes at D1–D5 (y −119.9).
-- The input bulk caps stay at C1/C2.
+**Files and run command:**
+- `spdu_layout.py`: placement, pours and net classes.
+- `pcbgen_local.py`: his outline, the 24 V keep-outs and stitching vias.
+- `spdu.kicad_dru`: one DRC rule.
+- Outputs: `spdu.kicad_pcb`, `drc.rpt`, `spdu-top.png` / `spdu-iso.png`, and `fab/` (Gerbers, drill, pick-and-place, BOM, STEP).
+- Run: `/usr/bin/python3 UPS/PCB/spdu/pcbgen_local.py UPS/PCB/spdu/spdu_layout.py`.
 
-**Placement:**
-- **ESP32-S3-MINI-1U:** in the old buck-module area (x ≈ 88–105, y ≈ −50…−90). The u.FL cable goes to an antenna on the case.
-  - **The PDU case is steel, so a PCB antenna would not work.** That is why the 1U variant is used.
-- **J30 CTRL** and **J31 FRONT:** along the top edge between J17/J18 and J2 (x ≈ 108–125), facing the front panel. The GX12 CTRL panel connector is wired to J30.
-- **Board NTC:** between U2 and U4, close to the eFuse pads.
-- **LMR16006 and its inductor:** near J17/J18, which are fed by +12V. Keep the SW node small.
-- **IMON traces:** run them to the ESP away from the SW nodes. The 22.1 k resistors go at the eFuse, so the trace carries a current, not a voltage.
-- **Keep-outs:** the mounting holes, the J1/J2 Mini-Fit pegs and the 3.2 mm edge notches.
+### Outline and fixed positions (his board, exact)
+- **Coordinates:** pcbgen frame X = x_his − 51.8, Y = −y_his − 38.3 (his KiCad position file / IPC netlist frame).
+- **Outline:** taken from his `Edge_Cuts` Gerber (`PCB/PCBWay/HomeLab-PSU-V1_gerber.zip`).
+  - 90 × 130 mm with R2 corners.
+  - Two side slots at Y 117.05…120.25: 1 mm straight, R1 entry fillets and an R1.6 end, so each slot is **3.6 mm deep**.
+  - `detail_parts.py` models these as R1.6 half-holes on the edge, which is too shallow.
+- **Mounting holes H1–H4:** X 64.926 / 25.076, Y 9.076 / 61.080 (pcbgen frame), so his frame (116.73 / 76.88, −47.38 / −99.38).
+  - M3 with a 6.4 mm pad, **not connected** (as his).
+  - All copper is kept ≥ 4.2 mm from their centres, out from under the screw head and standoff.
+  - **For the CAD:** `detail_parts.py`'s holes at (56/137.6, −42.5/−150) are wrong; use these.
+- **Fixed parts at his exact positions:**
+  - J1 and J2 at Y 15.5, rot 0. J17/J18 at (36.40/48.52, 3.67). J20 at (3.65, 63.2).
+  - J3–J7 at X 12/29/46/63/80 and J8–J12 at X 3.3/20.3/37.3/54.3/71.3, all at Y 107.4.
+  - F1, D6 and C1/C2.
+  - Every channel's TVS / bulk / 1 µF / 100 nF at his D1–D5 / C5–C19 spots.
+- **eFuses:** U1–U5 at X 10 + 17·n, Y 73.5, where his F2–F6 were.
+  - Rotated so IN/P_IN face the bus above and OUT faces the TVS / bulk / module-pad column below.
+  - Each eFuse's OUT pins sit straight above its channel column.
+- **Keep-out for components:** Y > 104.6 (the PD modules stand there), as on his board.
 
----
+### Stack-up
+**4 layers: 2 oz outer, 1 oz inner** (his board was 2-layer). Why 4 layers:
+- The ESP32-S3, five eFuses, RS-485 and USB need a solid GND reference (In1).
+- The 24 V pours take most of F/B in the middle of the board, so the signals cross them on In2.
+
+| Layer | Use |
+|---|---|
+| F.Cu | Parts, 24 V pours, signals, GND pour |
+| In1 | Solid GND plane (no tracks) |
+| In2 | Signals |
+| B.Cu | 24 V pours, signals, GND pour |
+
+### High-current copper (24 V, 2 oz = 70 µm outer)
+All pours are on F.Cu **and** B.Cu, with solid (not thermal) pad connections, stitched with 0.8/0.4 mm vias at a 1.8–2.5 mm pitch (271 vias). Each eFuse pad also gets up to 10 thermal vias, 38 in total, placed only where no routed track passes under the pad.
+
+| Path | Copper | Peak current | Density | ΔT (IPC-2221, outer) |
+|---|---|---|---|---|
+| J1 → F1 (+24V_IN) | 16.3 mm × 2 layers | 14.7 A | 6.4 A/mm² | < 5 °C |
+| F1 → left pour (+24V) | 15.3 mm × 2 (less the C1/C2 pads) | 14.7 A | ≈ 7 A/mm² | < 5 °C |
+| Bus across the eFuses (+24V) | 5.4 mm × 2 (2.8 mm × 2 where it passes H2/H4) | 11.8 A (channels 2–5; channel 1 is fed from the left pour) | 15.6 A/mm² (30 A/mm² at the holes, over ≈ 6 mm) | ≈ 10 °C |
+| Finger into each eFuse IN / P_IN | 4.25 mm, F.Cu | 3.0 A | 10 A/mm² | < 5 °C |
+| CHn_OUT to the module pad | 3.3 mm × 2 | 3.0 A | 6.5 A/mm² | < 5 °C |
+
+IPC-2221 outer: I = 0.048 · ΔT^0.44 · A^0.725 (A in mil²). For the bus, 2 × 5.4 mm × 70 µm = 850 mil², which carries 17.7 A at ΔT = 10 °C.
+
+### How the 24 V copper survives auto-routing
+1. **During routing**, every 24 V pour rectangle is a track **and** via keep-out on its layer.
+2. The `Power` net class (`+24V`, `+24V_IN`, `CH?_OUT`) is not routed (`NO_ROUTE_CLASSES`).
+3. Every pad of those nets lies inside its own pour. This is why the 24 V sense divider, the UVLO divider and his button lamp moved to `+24V_LOGIC`, and why the input decoupling, bleeder and logic fuse straddle the pour edge.
+4. **After routing**, the keep-outs are replaced by the real pours.
+5. Stitching vias go in, but only where they clear all other copper and every THT hole.
+6. Thermal vias go into each eFuse exposed pad, wherever no routed track passes under it.
+7. A placement keep-out leaves via room next to each eFuse's control pins (UVLO / OVP / dVdT / GND on top; ILIM / SHDN / IMON / FLT below).
+
+### Net classes
+| Class | Track | Clearance | Nets |
+|---|---|---|---|
+| Power | pours only | 0.2 | +24V, +24V_IN, CH1–5_OUT |
+| Logic12 | 0.4 | 0.2 | +24V_LOGIC, +12V, SW_*, FAN?_LS |
+| Supply | 0.25 | 0.15 | +3V3 (GND is the plane net, 0.25) |
+| default | 0.2 | 0.15 | signals |
+
+### DRC
+`kicad-cli pcb drc --severity-error --schematic-parity`: **0 errors, 0 unconnected items, 0 footprint/parity errors** (`drc.rpt`). Freerouting 1.9 routed everything in round 1.
+
+**Warnings, not errors:**
+- Silkscreen text height 0.6 mm (pcbgen's reference size).
+- Silk overlaps and silk clipped by the mask or the edge.
+
+**`spdu.kicad_dru`** allows a single thermal spoke on the F/B GND pours. Some 0402/0603 GND pads have one spoke blocked by a track, and each is also tied to the In1 plane by its own via.
 
 ## 7. Open risks and questions
 
+0. **Layout items:**
+   - The board is **4-layer** (2 oz outer, 1 oz inner), not his 2-layer. INTERCONNECT.md lists SPDU as 2-layer and needs updating.
+   - His side slots are 3.6 mm deep, not R1.6 half-holes. Update `detail_parts.py`.
+   - The eFuse exposed-pad land pattern (risk 1 below) still needs checking before fab.
+
 1. **Exposed-pad land pattern:** I used KiCad `HTSSOP-20-1EP_4.4x6.5mm_P0.65mm_EP3.4x6.5mm_Mask2.4x3.7mm`. The text extract of the datasheet has no PWP0020 drawing. Check it against TI's PWP0020 mechanical/land pattern before layout.
 2. **ESP32-S3-MINI-1U footprint:** this uses KiCad's `ESP32-S2-MINI-1U`, because KiCad's own S3-MINI-1 symbol uses the S2-MINI footprints (the modules share a land pattern). Confirm against Espressif's S3-MINI-1U datasheet. Stock is low (142).
-3. **The button is now firmware-only:** there is no hardware path from J2 to the outputs. If the ESP hangs, the button can't switch the ports off; the UPS's LM5069 / the PSU switch remain the hard off. If wanted, add a hardware kill: BTN pulls all five SHDN lines low through diodes. Decision needed.
+3. ~~The button is firmware-only.~~ **Resolved:** a hardware override (Q1 + 5 × BAT54WS) forces all five eFuses off when the button is off (§3, Button). A board without his button needs the 0 R removed, or it stays off.
 4. **J2 contact assumption:** I assume the contact on pins 5/6 closes to GND (pin 3). That follows from his gate network (100 k pull-up to +24V, button pulling the gate down). Check his button pin-out on a real harness; his README warns that pin-outs vary.
 5. **3-pin fans and PWM:** low-side PWM of a 3-pin fan gives tach readings only during the on-time and some motor tick at low frequency. An option for v0.2 is a voltage-controlled fan rail (a PWM-DAC into a second LMR16006's FB).
 6. **J20 "Sens" pin-out:** it carries +24V/GND to the PSU remote-sense terminals. With the UPS in the path (J1 fed by BUS_SW), J20 must stay **unplugged**. The PSU must not sense through the UPS.

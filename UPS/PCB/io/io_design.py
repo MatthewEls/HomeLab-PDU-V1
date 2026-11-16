@@ -17,9 +17,10 @@ Run:  /opt/eda/bin/python UPS/PCB/io/io_design.py      -> io.kicad_sch / io.kica
 Connectors:
   J1  CTRL (JST-GH 8, = CTRL J3): 1 +24V_IO 2 GND 3 GND 4 SDA 5 SCL 6 IO_INT 7 IO_NRST 8 GND
   J2  PD140 (Micro-Fit 2x2 vertical, H11): 1,2 +24V_PD140   3,4 GND
-  H1 / H2  BUS_SW +24 V / GND: M4 ring lug on plated M4 pad (H4 from PWR)
+  J8 / J9  BUS_SW +24 V / GND: M4 PCB terminal XFCN T44007 (60 A, same part as PWR) for the H4 ring lugs
   TP pairs per 65 W / 30 W port: VIN, GND (8.7 mm apart, 1.0 mm drill, as on his board)
-  J3..J7  USB-A 1..5 (Molex 67643 right angle)
+  J3..J5  USB-A dual-stacked (Lian Xin XDUF-0426-081): stack k upper port = USB-A k (k = 1..3),
+          stack 1/2 lower port = USB-A 4/5, stack 3 lower port not used (no panel cut-out)
 """
 import os
 import sys
@@ -38,9 +39,9 @@ Design.picker = staticmethod(pick.pick)
 FP = {
     "GH8": "Connector_JST:JST_GH_BM08B-GHS-TBT_1x08-1MP_P1.25mm_Vertical",
     "MF4": "Connector_Molex:Molex_Micro-Fit_3.0_43045-0412_2x02_P3.00mm_Vertical",
-    "M4": "MountingHole:MountingHole_4.3mm_M4_Pad_Via", "M3": "MountingHole:MountingHole_3.2mm_M3_Pad_Via",
+    "M4": "io:XFCN_T44007_M4", "M3": "MountingHole:MountingHole_3.2mm_M3_Pad_Via",
     "PAD": "TestPoint:TestPoint_THTPad_2.0x2.0mm_Drill1.0mm",
-    "USBA": "Connector_USB:USB_A_Molex_67643_Horizontal",
+    "USBA2": "io:USB_A_Stacked_LianXin_XDUF-0426-081",
     "SMC": "Diode_SMD:D_SMC", "SMB": "Diode_SMD:D_SMB", "SMA": "Diode_SMD:D_SMA",
     "SOT23": "Package_TO_SOT_SMD:SOT-23", "SOT23-6": "Package_TO_SOT_SMD:SOT-23-6",
     "TSSOP24": "Package_SO:TSSOP-24_4.4x7.8mm_P0.65mm", "TSSOP16": "Package_SO:TSSOP-16_4.4x5mm_P0.65mm",
@@ -52,7 +53,7 @@ FP = {
 }
 
 USBC_X0, USBC_PITCH = -91.6, 17.3          # ups_cad_2u_chassis.py
-USBA_COLS = (8.0, 23.0, 38.0)
+USBA_COLS = (6.5, 23.0, 39.5)            # proposed: 16.5 mm pitch for the 15.2 mm wide stacks (CAD had 8/23/38)
 
 
 def build():
@@ -63,8 +64,9 @@ def build():
 
     # ------------------------------------------------------------------ 24 V input
     d.block("INPUT", "BUS_SW 24V ~19A on two M4 ring-lug pads (H4 from PWR). SMCJ33A x2, 2 x 470uF bulk")
-    d.part("Mechanical:MountingHole_Pad", "H", "BUS_SW +24V (M4 lug)", FP["M4"], block="INPUT").conn({"1": "+24V_IN"})
-    d.part("Mechanical:MountingHole_Pad", "H", "BUS_SW GND (M4 lug)", FP["M4"], block="INPUT").conn({"1": "GND"})
+    for nm, net in (("BUS_SW +24V (M4)", "+24V_IN"), ("BUS_SW GND (M4)", "GND")):
+        d.part("Connector_Generic:Conn_01x01", "J", nm, FP["M4"], lcsc="C481455", block="INPUT", MPN="XFCN T44007").conn(
+            {"1": net})
     for _ in range(2):
         d.part("Device:D_Zener", "D", "SMCJ33A (TVS)", FP["SMC"], lcsc="C438109", block="INPUT").conn(K="+24V_IN", A="GND")
         d.part("Device:C_Polarized", "C", "470uF/35V", FP["CP10"], lcsc="C3350", block="INPUT").conn({"1": "+24V_IN", "2": "GND"})
@@ -100,7 +102,7 @@ def build():
     m.conn({"1": "+24V_PD140", "2": "+24V_PD140", "3": "GND", "4": "GND"})
     ina = d.part("Sensor_Energy:INA228", "U", "INA228AIDGSR", FP["VSSOP10"], lcsc="C32710522", block="C1 140W FEED",
                  Note="global-sourced (kit part, no JLC stock)")
-    ina.conn({"Vin+": "+24V_IN", "Vin-": "C1_SNS", "Vbus": "+24V_PD140", "VS": "+3V3", "GND": "GND",
+    ina.conn({"Vin+": "+24V_IN", "Vin-": "C1_SNS", "Vbus": "+24V_IN", "VS": "+3V3", "GND": "GND",
               "A0": "GND", "A1": "GND", "SDA": "SDA", "SCL": "SCL", "~{Alert}": "IO_INT_L"})
     C("100nF", "+3V3", "GND", block="C1 140W FEED")
 
@@ -192,10 +194,21 @@ def build():
         dcp.conn({"IN": "+5V_USB", "GND": "GND", "DP1": f"{a}_DP", "DM1": f"{a}_DM"})
         dcp.NC("3", "4")
         C("100nF", "+5V_USB", "GND", block="USB-A")
-        x = (USBA_COLS + tuple(c + 7.5 for c in USBA_COLS[:2]))[i - 1]
-        d.part("Connector:USB_A", "J", f"USB-A {i}", FP["USBA"], lcsc="C564920", block="USB-A",
-               Note=f"rear panel x={x:.1f}").conn(
-            {"VBUS": f"VBUS_{a}", "D+": f"{a}_DP", "D-": f"{a}_DM", "GND": "GND", "Shield": "GND"})
+    # dual-stacked receptacles: pads 1-4 = lower port (front pin row), 5-8 = upper port (rear row), 9 = shell
+    for k in range(3):
+        lower = {1: "A4", 2: "A5"}.get(k + 1)
+        up = f"A{k + 1}"
+        m = {"5": f"VBUS_{up}", "6": f"{up}_DM", "7": f"{up}_DP", "8": "GND", "9": "GND"}
+        j = d.part("Connector:USB_A_Stacked", "J", f"USB-A stack {k + 1}", FP["USBA2"], lcsc="C18202150", block="USB-A",
+                   MPN="XDUF-0426-081", Note=f"rear panel x={USBA_COLS[k]:.1f}; upper = USB-A {k + 1}"
+                   + (f", lower = USB-A {k + 4}" if lower else ", lower port unused"))
+        if lower:
+            m.update({"1": f"VBUS_{lower}", "2": f"{lower}_DM", "3": f"{lower}_DP", "4": "GND"})
+            j.conn(m)
+        else:
+            m.update({"4": "GND"})
+            j.conn(m)
+            j.NC("1", "2", "3")
 
     # ------------------------------------------------------------------ control: expanders, ADC
     d.block("CONTROL", "TCA9535 U(0x20) enables, U(0x21) faults/power-good; ADC128D818 (0x1D, int. 2.56V ref, mode 1); "
@@ -286,7 +299,7 @@ def check_pads(d):
         if not p.footprint:
             continue
         lib, name = p.footprint.split(":")
-        f = root / f"{lib}.pretty" / f"{name}.kicad_mod"
+        f = (HERE / "io.pretty" if lib == "io" else root / f"{lib}.pretty") / f"{name}.kicad_mod"
         if not f.exists():
             bad.append(f"{p.ref}: footprint {p.footprint} missing")
             continue

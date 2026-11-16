@@ -1,7 +1,8 @@
 # DC board: barrel-jack outputs (19" 2U), v0.1
 
 Source: `dc_design.py`. Running it writes `dc.kicad_sch`, `dc.kicad_pro` and the project symbol library
-`dc.kicad_sym`. Outputs: `erc.rpt` (0 errors, 2 warnings, explained in §9) and `dc.pdf`.
+`dc.kicad_sym` and the project footprint library `dc.pretty`. Outputs: `erc.rpt` (0 errors, 0 warnings) and
+`dc.pdf`. The layout is in §15.
 
 Requirements: README R11 and §5A, and INTERCONNECT.md (board DC, harnesses H5, H8, H12).
 
@@ -238,9 +239,11 @@ checks VS_53V before enabling DC3 and DC4.
 force both AUX jacks to one voltage, and the second jack would then be just another fixed output.
 
 **Datasheet:** TI's datasheet calls the TPS55288 RPM a 16A buck-boost with the boost-leg MOSFETs
-integrated. The **buck leg needs two external N-FETs** (DR1H/DR1L, Figure 8-1). Here that's one dual
-NCE40ND0812S (40V, 11.7/15.8mΩ at 10V, SO-8, C502820) per converter. Die 1 is the low side, die 2 the
-high side.
+integrated. The **buck leg needs two external N-FETs** (DR1H/DR1L, Figure 8-1). Here those are two
+single **BSC093N04LS G** per converter (Infineon, 40V, 9.3mΩ at 10V, logic level, TDSON-8 5 × 6,
+C148252). v0.1 of the schematic used one dual SO-8 (NCE40ND0812S). I changed it during layout: in a
+dual SO-8 the high-side source and the low-side drain sit on opposite sides of the package, which forces
+the switch node around the part. With two singles the switch node (SW1) is one short copper area.
 
 **Fixed settings:**
 - **FSW** (Eq. 3): 1000 / (0.05 × 400kHz) = 50k → **49.9k** (400kHz). TI recommends ≤ 500kHz at high current.
@@ -353,22 +356,26 @@ ports before enabling; see the risks in §10.
 - Each input has 100nF (τ ≈ 1ms).
 - NTCs: 10k B3950 1%, 0603 (SDNT1608X103F3950FTF, C279936).
 
-## 9. ERC
+## 9. ERC and footprints
 
-`erc.rpt`: **0 errors, 2 warnings.** Both warnings are the same one, for U8 and U9:
+`erc.rpt`: **0 errors, 0 warnings.**
 
-> footprint `ups_lcsc:VQFN-HR-26_L4.0-W3.5_TPS55288RPMR` not found
+**TPS55288 footprint:** `dc:Texas_RPM0026A_VQFN-HR-26_4x3.5mm` in `dc.pretty`. `dc_design.py`
+(`RPM_PADS` / `write_footprints`) generates it from TI's land-pattern drawing 4224618/A (datasheet p.53):
+- 23 perimeter pads, 0.25mm wide, 0.5mm pitch. Side pads are 0.6 or 0.725 long; the bottom row is 0.625
+  and the top row 0.675.
+- The four L-shaped corner pads (1, 7, 13, 19) are each drawn as two overlapping rectangles with the same
+  number.
+- Three centre bars, 0.375 × 1.425 (24 PGND, 25 SW2, 26 VOUT).
+- The pad numbers 1–26 match the symbol (checked by loading the footprint). Body 4.0 × 3.5mm; courtyard
+  ±2.45 × ±2.2mm.
 
-**Why:**
-- KiCad 9 has no footprint for TI's RPM0026A (VQFN-HR-26, 3.5 × 4mm).
-- The brief forbids easyeda2kicad here.
-- The name used is the LCSC library's name for global part C9900282637. The lead can fetch it with
-  `lcsclib.footprint("C9900282637")`, or draw it from TI's RPM0026A land pattern, before layout.
+**LM5155 footprint:** the KiCad `WSON-12-1EP_3x2mm_P0.5mm_EP1x2.65` matches TI DSS0012B's example board
+layout exactly: 12 × (0.5 × 0.25) pads at ±0.95mm, 0.5mm pitch, and a 1 × 2.65mm EP as pad 13.
 
-The project also gains `sym-lib-table` (lib `dc` → `dc.kicad_sym`) and `fp-lib-table` (`ups_lcsc` →
-`../lib/ups_lcsc.pretty`).
+**Pad check:** every part was checked symbol pin → footprint pad, with no missing pads.
 
-**Pad check:** every other part was checked symbol pin → footprint pad, with no missing pads.
+The project has `sym-lib-table` (`dc` → `dc.kicad_sym`) and `fp-lib-table` (`dc` → `dc.pretty`).
 
 **ADC128D818 INT pins:** left unconnected. The KiCad symbol types them as push-pull outputs, which ERC
 won't allow on the wire-OR DC_INT. Firmware polls the ADCs for the power budget anyway. If interrupts
@@ -386,7 +393,7 @@ are wanted later, add a 0Ω link to DC_INT; the part's INT is open-drain.
 | TCA9535PWR | 1 | C130204 | 8.4k | kit part |
 | ADC128D818CIMTX | 2 | C139062 | 2.6k | |
 | AOD66923 100V FET | 1 | C485687 | 23k | |
-| NCE40ND0812S dual FET | 2 | C502820 | 3.6k | |
+| BSC093N04LS G (AUX buck leg) | 4 | C148252 | 4.9k | |
 | SS10100-SMC | 1 | C908692 | 24k | |
 | SRP1265A-220M 22µH | 1 | C2041465 | 6.3k | |
 | MWSA1004S-6R8MT 6.8µH | 2 | C408485 | 2.5k | |
@@ -412,7 +419,7 @@ groups → six eFuses in a row next to J3.
   NTC_BOOST (TH1) between Q1 and D5.
 - **Keep the switching loops tight:**
   - Boost: Q1 → Rs → PGND, and D5 → output caps → PGND.
-  - TPS55288: the dual FET → Cin, and SW2 → VOUT caps. Follow TPS55288 §10 (layout guidance).
+  - TPS55288: the HS/LS FETs → Cin, and SW2 → VOUT caps. Follow TPS55288 §10 (layout guidance).
 - **Two AUX stages:** place them side by side, with NTC_AUX (TH2) between them.
 
 **Copper and vias:**
@@ -466,7 +473,9 @@ Typical full-budget mix: ER605 12V 12W, SG108PE with PoE load 53.5V 70W, AUX 12V
 ## 14. Open questions and risks
 
 1. **TPS55288 sourcing and footprint.**
-   - There's no JLC stock (global-sourced), and no KiCad footprint (see §9).
+   - There's no JLC stock (global-sourced).
+   - The footprint is drawn here from TI's drawing (§9). It needs a second check against TI's
+     RPM0026A drawing before fab.
    - Fallback: TPS552892 (8A, 36V, C19272254 has 4 in stock) has a different pin-out, so it would need a re-spin.
 2. **The TPS55288 shuts down with NRST,** and its I²C pins may load the bus while its VCC is off.
    - This only happens on the DC mux segment, and only while NRST is low.
@@ -477,12 +486,13 @@ Typical full-budget mix: ER605 12V 12W, SG108PE with PoE load 53.5V 70W, AUX 12V
      voltage up to 38V.
    - For v0.2, consider an ideal-diode / back-to-back FET per port, e.g. the TPS2663 family, or
      TPS1663 + an LM74700 FET.
-4. **Dual FET channel assignment.** Check in the NCE40ND0812S datasheet which die is the 12A / 11.7mΩ
-   one. It should be the low side (die 1 here). The 5V/5A loss estimate assumes about 20mΩ at a 5V gate.
+4. **AUX FET drive.** The TPS55288 drives the external FETs from its 5.2V VCC. BSC093N04LS G is
+   specified at 4.5V (logic level). The 5V/5A loss estimate assumed about 20mΩ, which is pessimistic for
+   this part.
 5. **Inductor footprints are near-equivalents.**
    - SRP1265A on `L_Bourns_SRP1245A`, and SRP7050TA on `L_Bourns_SRP7028A`. Same body size, but check
      the land pattern against the Bourns datasheets.
-   - The LM5155 WSON-12 footprint uses the KiCad 3 × 2mm EP 1 × 2.65 pattern. Check it against TI DSS0012B.
+   - LM5155: checked against TI DSS0012B, matches (§9).
 6. **Compensation values are first-pass calculations.**
    - LM5155: fc 6kHz. TPS55288: fc 10kHz at the boost corner.
    - Verify with TI's quick-start calculators and a bench Bode or load-step test, especially TPS55288
@@ -506,3 +516,95 @@ Typical full-budget mix: ER605 12V 12W, SG108PE with PoE load 53.5V 70W, AUX 12V
    that the boost's own current limit doesn't trip on the DC3 short transient.
 10. **Size.** 70 × 74mm with this BOM is tight (§11). The lead should check against the CAD envelope.
 11. **No per-port LED.** Status comes from the OLED / web UI, as in README §5A.
+
+## 15. Layout (v0.1)
+
+**Files:**
+- `dc_layout.py`: placements, net classes, keep-outs, pours, locked power copper.
+- `pcbgen_local.py`: a wrapper around the shared `tools/pcbgen.py`, copied from BANK's. It loads `dc.pretty`,
+  and before routing draws the locked `POWER_TRACKS` and `POWER_VIAS`.
+- `dc.kicad_dru`: the HV exceptions.
+
+Run: `/usr/bin/python3 UPS/PCB/dc/pcbgen_local.py UPS/PCB/dc/dc_layout.py [--no-route]`
+
+**Board and layers:**
+- **70 × 74mm, 4 layers, 2oz outer.**
+- **F.Cu:** components and power copper.
+- **In1:** solid GND plane, with no tracks.
+- **In2:** signals plus the locked power runs.
+- **B.Cu:** port eFuses, ADCs, TCA9535, the 3.3V logic buck, and passives.
+- M3 holes at (4,4), (66,4), (4,70), (66,70).
+
+**It fits:** 254 footprints, 104 of them on the back, with no courtyard overlaps.
+
+### Placement
+
+Origin top-left; the bottom edge is the harness edge.
+
+| Area | Parts | Notes |
+|---|---|---|
+| Bottom edge | J3 (H12, 2×6, pin 1 at 12, 63.5), J1 (H5, 2×2, pin 1 at 52, 63.5) | THT, vertical |
+| Left edge | J2 (H8 GH8 to CTRL) at (3.6, 40) | |
+| Top-left: 53.5V boost | Q1 (TO-252, leads left, drain tab right), L3 to its right (pad 2 = SW on the tab), D5 (SMC) straight below the tab (A up, K down), R55 below Q1's source lead, C46–C51 + C53 under D5's cathode, U7 above Q1's gate | Hot loop Q1 tab → D5 → C46–C51 → GND → R55 → Q1 source fits in about 12 × 15mm. NTC TH1 between Q1 and D5 |
+| Middle-left: 12V buck | U6 (HSOP-8), L2, Cin C29/C30 under U6, Cout C34–C37 right of L2 | |
+| Top-right: AUX1, then AUX2 below | Cin column (4 × 10µF) at x = 33 → HS FET over LS FET (both rot 90: drain tab up, sources down) → L4/L5 → U8/U9 → VOUT caps → 10mΩ shunt | NTC TH2 between the two stages |
+| Right column: input | J1 → F1 → D1 → U1 (input eFuse, rot 90: IN pins face F1, OUT pins face C5) → C5 / D2 / C6, C7 | |
+| Back | Port eFuses rot 180 (IN pins right, OUT pins left with the SS110 clamp beside them). Row A (y 44.5): DC2, DC3, DC4. Row B (y 54, next to J3): DC1, AUX1, AUX2. Then the ADCs, TCA9535 (under the AUX section) and the logic buck | No through-hole via array in the port eFuse footprint, so no vias land under front parts |
+
+### Net classes and creepage
+
+| Class | Nets | Width / clearance |
+|---|---|---|
+| **HV** | +53V, SW_B, PORT_DC3/4, FB_B_TAP | 0.4mm / **0.6mm**. IPC-2221B B2 (external, uncoated, 51–100V) is 0.6mm. |
+| Power | +24V_IN, +24V_F, +12V, PORT_DC1/2, PORT_AUX*, SW_12V, RS_B | 0.5mm / 0.2mm |
+| Supply | +24V_P, +24V_DC, +3V3, GND, VO_*, VAUX*, SW1_*, SW2_* | 0.25mm / 0.15mm. These nets reach 0.25mm pins (TPS55288 VIN/ISN/SW, LM5155 BIAS), so they route narrow. The locked copper and pours carry the current. |
+
+**HV exceptions (`dc.kicad_dru`):**
+- HV pads use 0.15mm, set by the TPS16630 HTSSOP pitch (a TI 60V part).
+- HV copper inside or next to the 53.5V eFuses' courtyards (U12, U13) uses 0.2mm, set by the same pin pitch.
+- Everywhere else, HV tracks, vias and pours keep 0.6mm from other copper.
+
+### High-current copper
+
+Outer layers are 2oz (70µm); In2 is assumed 1oz (35µm). All of the following is locked before routing,
+plus the pours that are added after routing.
+
+| Path | Current | Copper | Density |
+|---|---|---|---|
+| J1 → F1 (+24V_IN) | 6A | 2.0mm on F.Cu **and** B.Cu, plus F.Cu pour | 21A/mm² |
+| F1 → U1 IN (+24V_F) | 6A | 1.5mm inside a 9 × 4.8mm F.Cu pour | ≤ 29A/mm² |
+| U1 OUT → C5 / C6 (+24V_P) | 6A | 1.5mm inside a 3.9 × 6.3mm pour, then 2 vias | ≤ 29A/mm² |
+| +24V_P trunk to the converters | ≤ 6A | **In2 2.5mm** from U1 to (57.6, 21), then along x = 31.05 (y 4–30). F.Cu 0.8mm spine with vias every 5mm. 1.5mm stubs to the HS drains, 2.0mm to L3 | 69A/mm² on 1oz In2 at the full 6A (short; split three ways at the spine) |
+| Boost SW node (L3 → Q1 tab) | 4A rms | 4.0mm | 14A/mm² |
+| Q1 source → R55 | 3A rms | 1.5mm | 29A/mm² |
+| Boost output (+53V) | 1.5A | F.Cu pour 20 × 8mm | negligible |
+| +53V → DC3/DC4 eFuses | 3A (2 × 1.5A) | In2 1.5mm, 2 vias at the pour, 1 via per eFuse | 57A/mm² (1oz) |
+| +12V → DC1/DC2 eFuses | 3A | F.Cu 1.5mm L2 → via, then In2 1.5mm | 57A/mm² (1oz) |
+| AUX SW1 (HS sources → LS tab → inductor) | ≤ 6.4A | 2.5mm F.Cu | 37A/mm² |
+| AUX SW2 (inductor → TPS55288 pad 25) | ≤ 6.4A | 3 vias in the inductor pad, B.Cu 1.5mm, then 0.45mm into two 0.45/0.2mm vias in pad 25 (plus pin 21) | **neck**: see open item 4 |
+| VO_AUX1/2 (TPS55288 VOUT → caps → shunt) | ≤ 5A | Two 0.45/0.2mm vias in pad 26, plus F.Cu pours over pins 11/12, the output caps and the shunt | pours ≥ 3mm |
+| VAUX1 → AUX1 eFuse | 5A | F.Cu 2.0mm → 2 vias, then **In2 2.5mm** down the right edge and along y = 58.6, then 1 via | 57A/mm² (1oz) |
+| VAUX2 → AUX2 eFuse | 5A | 2 vias in C85's pad, then **In2 2.0mm** | 71A/mm² (1oz) |
+| AUX1/AUX2 eFuse → J3 | 5A | B.Cu 1.2mm between the clamp and the eFuse pins, then 1.2mm to J3 | 60A/mm² over about 8mm |
+| DC1 eFuse → J3 | 1.5A | B.Cu 1.0mm | 21A/mm² |
+| DC2–DC4 eFuse → J3 | 1.5A | routed, 0.5mm (Power) / 0.4mm (HV) | |
+
+**How the densities compare with IPC-2152:**
+- 2.5mm on 2oz outer carries about 7A at a 20°C rise.
+- 2.5mm on 1oz inner carries about 4.5A at a 20°C rise.
+- So the 5A In2 runs and the 6A trunk will run about 20–30°C warm at full load. The 100W budget means
+  they're never all at full load together.
+- **Before fab, consider 2oz inner layers** (JLC offers them), which halves those densities.
+
+### Routing and DRC
+
+DRC_RESULT_PLACEHOLDER
+
+### Open items
+
+1. **Inner copper weight:** 2oz inner (see above) would halve the In2 densities.
+2. **Stitching vias:** add a STITCH field to In1 GND around the boost and AUX hot loops.
+3. **RPM0026A footprint:** drawn here from TI's drawing 4224618/A; needs a second check before fab.
+4. **SW2 neck:** the 0.45/0.2mm vias in the TPS55288 centre bar (pad 25) carry SW2 at up to about 3A
+   each at full AUX load. Compare with TI's TPS55288EVM layout, which uses more vias in the large pads.
+   Consider filled vias, or a 0.5/0.25mm via.

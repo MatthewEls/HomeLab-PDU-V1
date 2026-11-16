@@ -12,7 +12,7 @@ The 30 W port uses a small carrier card in the XPM52C outline, in `pd30/` (`pd30
 The IO board runs along the rear panel and carries every USB port of the 19" unit:
 
 ```
-BUS_SW 24 V (H4, 12 AWG, ring lug) ─► M4 pads H1/H2 ─► 2 × SMCJ33A, 2 × 470 µF ─► +24V_IN
+BUS_SW 24 V (H4, 12 AWG, ring lug) ─► M4 terminals J1/J2 (XFCN T44007) ─► 2 × SMCJ33A, 2 × 470 µF ─► +24V_IN
   ├─ 5 mΩ shunt ─► LM5069-2 + CSD18532Q5B ─► +24V_PD140 ─► Micro-Fit 2×2 J2 (H11) ─► PD140 board (USB-C 1, 140 W)
   │                 └─ INA228 (0x40) on the same shunt: port-1 current, power and voltage
   ├─ TPS16630 (3.6 A) ─► pads ─► XPM52C module, USB-C 2 (65 W)
@@ -36,9 +36,9 @@ registers. While the 3.3 V logic is off (IO_NRST low, or 24V_IO missing), the pu
 |---|---|---|
 | J1 | CTRL harness H7, JST-GH 8 (CJT A1257WV-S-8P, C225124), mates CTRL J3 | 1 +24V_IO · 2 GND · 3 GND · 4 SDA · 5 SCL · 6 IO_INT · 7 IO_NRST · 8 GND · MP GND |
 | J2 | PD140 feed H11, Molex Micro-Fit 3.0 43045-0412 2×2 vertical (C277721) | 1, 2 +24V_PD140 · 3, 4 GND (one row per pole) |
-| H1 / H2 | BUS_SW in (H4): M4 ring lug bolted to a plated M4 pad (`MountingHole_4.3mm_M4_Pad_Via`) | H1 +24V_IN · H2 GND |
+| J1 / J2 | BUS_SW in (H4): XFCN T44007 M4 PCB terminal, 60 A (C481455, same part and footprint as PWR) | J1 +24V_IN · J2 GND |
 | TP pairs | 65 W / 30 W module input: two Ø1.0 mm PTH pads, 2.0 mm square, 8.7 mm apart | VIN = +24V_Cx · GND |
-| J3..J7 | USB-A 1..5, Molex 67643 right angle (C564920) | VBUS · D− · D+ · GND · shield → GND |
+| J4..J6 | USB-A dual-stacked right angle, Lian Xin XDUF-0426-081 (C18202150) | upper port (pads 5–8) = USB-A 1/2/3; lower port (pads 1–4) = USB-A 4/5 on stacks 1/2, unused on stack 3; shell → GND |
 
 Every logic line that leaves the board has a 100 Ω series resistor (SDA, SCL, IO_INT, IO_NRST). The I²C pull-ups
 sit on CTRL. A 2.2 kΩ pair on the IO side is fitted but marked DNP. IO_INT is open-drain and wired-OR from both TCA9535
@@ -249,8 +249,8 @@ Rear port positions used (CAD `ups_cad_2u_chassis.py`), in board coordinates u =
 | USB-C 1 (140 W) | −91.6 | 13.4 | **not on IO**: the PD140 board's USB-C (see risks) |
 | USB-C 2 / 3 / 4 | −74.3 / −57.0 / −39.7 | 30.7 / 48.0 / 65.3 | XPM52C |
 | USB-C 5 (30 W) | −22.4 | 82.6 | PD30 card |
-| USB-A top row 1 / 2 / 3 | 8 / 23 / 38 (y = TOP_Y + 8) | 113 / 128 / 143 | J3 / J4 / J5 |
-| USB-A bottom row 4 / 5 | 15.5 / 30.5 (y = TOP_Y − 8) | 120.5 / 135.5 | J6 / J7 |
+| USB-A stacks 1 / 2 / 3, upper ports 1 / 2 / 3 | 6.5 / 23.0 / 39.5 (proposed; y ≈ 62.0) | 111.5 / 128 / 144.5 | J4 / J5 / J6 |
+| USB-A lower ports 4 / 5 (stacks 1 / 2) | 6.5 / 23.0 (y ≈ 53.6) | 111.5 / 128 | J4 / J5 |
 
 ## 5. BOM highlights (JLC/LCSC, offline database 2026-11)
 
@@ -272,7 +272,8 @@ Rear port positions used (CAD `ups_cad_2u_chassis.py`), in board coordinates u =
 | TVS | SMCJ33A ×2 / SMBJ33A | C438109 / C19077586 | 26914 / 78702 | |
 | Bulk | RVT1V471M1010 470 µF/35 V ×2 | C3350 | 96529 | |
 | Port caps | EEFCX0J151XR 150 µF/6.3 V ×5 | C542158 | 7171 | |
-| USB-A ×5 | Molex 676432910 (67643) | C564920 | 2095 | see risks (1.5 A contact rating) |
+| USB-A ×5 (3 stacks) | Lian Xin XDUF-0426-081 | C18202150 | 4123 | listed 3 A, drawing says 1.5 A/contact (risks) |
+| M4 terminals ×2 | XFCN T44007 | C481455 | — | as on PWR |
 | PD140 conn. | Molex 43045-0412 | C277721 | 10072 | |
 | CTRL conn. | CJT A1257WV-S-8P | C225124 | — | kit |
 | NTC ×2 | SDNT1608X103F3950FTF | C279936 | 126235 | |
@@ -330,13 +331,11 @@ junction is ≈ +50 °C over local air. The EPAD needs a thermal-via array to a 
 - **M3 holes** 4 mm from the corners (`_corner_holes`), tied to GND.
   - The hole at u = 4 sits near the port-1 slot (u 13.4): keep the PD140 USB-C clear.
   - The hole at u = 187 sits next to CTRL.
-- **Rear edge (z −147):** module pads and modules (u 30–90), USB-A connectors (u 106–150), right-angle at the edge.
-  - With USB-A 1–3 at u 113, 128, 143 and 4–5 at u 120.5, 135.5, the two rows overlap in X. They only work
-    stacked (see risks).
+- **Rear edge (z −147):** module pads and modules (u 30–90), USB-A stacks (u 104–152), right-angle at the edge.
 - **USB-C zone (u 20–92):** the four TPS16630s sit under or just in front of each module's far end, next to the pads.
   - IMON traces go to the ADC; keep them away from the buck switch node.
   - NTC_PORTS goes between modules 3 and 4.
-- **H1/H2 (M4)** go at the front edge (z −98), towards PWR, roughly u 95–105, between the USB-C and USB-A zones.
+- **J1/J2 (M4)** go at the front edge (z −98), towards PWR, roughly u 95–105, between the USB-C and USB-A zones.
   - The SMCJ33As and 470 µF caps sit next to them.
   - J2 (Micro-Fit to PD140) also goes on the front edge, near the LM5069, around u 15–25: the PD140 board is in front
     of the left part of IO.
@@ -352,15 +351,28 @@ junction is ≈ +50 °C over local air. The EPAD needs a thermal-via array to a 
 
 ## 8. Open questions and risks
 
-1. **USB-A heights do not match a real connector (CAD).** The panel cut-outs sit 21.9 mm (top row) and 5.9 mm
-   (bottom row) above the IO top copper, with the rows offset 7.5 mm in X. No single right-angle USB-A does that.
-   - **Proposal:** use 2–3 dual-stacked right-angle USB-A, e.g. a Würth 61400826021 class part (KiCad footprint
-     `USB_A_Wuerth_61400826021_Horizontal_Stacked`).
-   - Move the panel cut-outs to its two port heights, in one column per stack.
-   - Or stand the USB-A on a small vertical daughter card, like the USB-C.
-   - The schematic is unaffected: only the footprint changes. **The lead or the CAD needs to decide.**
-2. **USB-A contact rating:** the Molex 67643 is rated 1.5 A per contact (USB 2.0). The 2.4 A ports need a part rated
-   ≥ 2.5 A (many "USB-A 3 A/5 A charging" receptacles exist). Pick it together with item 1.
+1. **USB-A stack heights (CAD change needed).** IO now uses three dual-stacked receptacles (Lian Xin
+   XDUF-0426-081) at world x **6.5 / 23.0 / 39.5**. That is a 16.5 mm pitch, because the stacks are 15.2 mm wide;
+   the CAD's 8 / 23 / 38 is too tight.
+   - Port pitch is 8.40 mm (dimensioned on the drawing).
+   - Scaled from the drawing (no dimension given, ±0.3 mm): the lower port is centred **3.5 mm** above the IO top
+     copper and the upper port **11.9 mm** above it. In world y (PCB top at 50.1) that is **≈ 53.6** and
+     **≈ 62.0**.
+   - The front face sits at the board's rear edge (0.3 mm inside it).
+   - Panel: three upper cut-outs (USB-A 1–3) and two lower ones (USB-A 4 and 5, at x 6.5 and 23.0). The lower port
+     of stack 3 is not wired and gets no cut-out.
+   - **The lead needs to move the cut-outs** (`USBA_COLS` and the TOP_Y ± 8 rows in `ups_cad_2u_chassis.py`).
+     Confirm the heights on a sample before the panel is cut.
+2. **USB-A contact rating:** I could not find a dual-stacked USB-A with a verified ≥ 2.4 A contact rating that is
+   both stocked at JLC and has a drawing I could reach.
+   - The chosen XDUF-0426-081 is listed as 3 A by LCSC, but its own drawing says 1.5 A per contact. The
+     XDUF-0421-10 drawing says 1.0 A.
+   - Amphenol 72309-8034BLF (C598968, 1609 in stock) is reported as a 2.1–2.9 A "high current" dual port. I could
+     not get its drawing (blocked) to confirm that it is stacked or to draw its footprint. It is the first candidate
+     to swap in.
+   - USB 2.0 Type-A contacts are commonly rated 1.5 A, so 2.4 A ports run above that rating, as most 2.4 A
+     chargers do.
+   - The firmware can derate the USB-A ports to 2.0 A if the rating is a concern.
 3. **Port 1 (140 W) slot at x −91.6:** the CAD and INTERCONNECT put the PD140 board in the middle bay (−25..40,
    −22..30), but its USB-C must sit in the rear panel at x −91.6, behind IO's left end.
    - This needs a short USB-C panel extension, or the PD140 board (or a USB-C riser) has to stand at that slot,
@@ -380,6 +392,91 @@ junction is ≈ +50 °C over local air. The EPAD needs a thermal-via array to a 
    standard 2.41 × 3.1 mm EP. Check it against the package drawing (§14) before the PD30 layout.
 10. **Thermal:** ≈ 22 W in the rear strip (modules + buck), cooled by the top fans. Bench-check at full load with the
     lid on, then set the derating thresholds in firmware.
-11. **M4 terminals:** the ring lugs bolt to plated M4 pads (standard footprint), with an M4 screw and nut or a PEM
-    standoff underneath. A press-fit M4 terminal (e.g. C481447 T44001, 40 A) is an option, but needs a custom
-    footprint.
+11. **M4 terminals:** now the XFCN T44007 (60 A) PCB terminal, the same part and footprint as PWR (copied into
+    `io.pretty`).
+
+## 9. Layout
+
+Sources: `io_layout.py` (placement, pours, net classes) and `pcbgen_local.py` (copied from PWR's, plus one change:
+each power-pour spec is one zone, the union of its rectangles). Custom footprints live in `io.pretty`, with a
+project `fp-lib-table`:
+
+- `XFCN_T44007_M4`, copied from PWR.
+- `USB_A_Stacked_LianXin_XDUF-0426-081`, hand-written from the maker drawing.
+
+Run: `/usr/bin/python3 UPS/PCB/io/pcbgen_local.py UPS/PCB/io/io_layout.py`. The PD30 card uses the shared
+`tools/pcbgen.py pd30/pd30_layout.py`.
+
+### Board and stack-up
+
+- **IO: 191 × 49 mm, 4 layers.**
+  - F.Cu: parts, GND pour, +24V_IN / +5V_USB / port pours.
+  - In1: solid GND plane.
+  - In2: signal layer during routing. Afterwards it gets the +24V_IN plane band (y 23.5–30 along the whole USB-C
+    zone, plus the J1 and buck-input areas) and the +5V_USB plane (x 105–182, y 31–46).
+    - With these planes present during routing, Freerouting stalled at 92 unrouted nets, so they are poured
+      afterwards. The router connects every power pad with 0.3–0.4 mm tracks; the pours and stitching vias add the
+      current-carrying copper.
+  - B.Cu: second +24V_IN band, +5V_USB band under the TPS2557s, GND pour.
+  - Ordered as 2 oz outer and 1 oz inner (JLC 4-layer option).
+- Board coordinates: x = world x + 105, y = world z + 147 (y = 0 is the rear edge).
+- M3 holes at the four corners, 4 mm in (boards_2u `_corner_holes`).
+- Keepout x 0–22 for the 140 W USB-C extension. Nothing is placed there except the two M3 holes.
+
+### Placement
+
+| Block | Where (board mm) | Notes |
+|---|---|---|
+| USB-C 2..5 module pads | x 30.7 / 48.0 / 65.3 / 82.6 ± 4.35, y 42 | VIN on +x, GND on −x, 2.0 mm square, 1.0 mm drill |
+| TPS16630 ×4 | x cx + 1.5, y 33.5, rot 270 | IN pins on the top edge (in the +24 V band), OUT pins on the bottom edge into the per-port pour to the VIN pad |
+| Module PCB strips | x cx ± 1.3, y 0–31 | keepout: nothing under the module PCB edge (3.9 mm above the board) |
+| USB-A stacks J4/J5/J6 | x 111.5 / 128 / 144.5, front face 0.3 mm inside the rear edge | world x 6.5 / 23 / 39.5 |
+| 150 µF polymer ×5 (top) + TPS2557 ×5 (bottom) | y 21.5 under each port | the TPS2557 IN pins sit in the B.Cu +5 V band |
+| J1 (+24 V M4) · J3 (Micro-Fit PD140) · J2 (GND M4) | front edge x 99 / 108.5 / 123.5 | harness side, towards PWR and PD140 |
+| Port-1 feed | shunt (108.5, 30), FET (114.5, 31), LM5069 + INA228 + clamp underneath | Kelvin to the shunt pads |
+| 2 × SMCJ33A, 2 × 470 µF | (99, 27), (124.5, 29), (136, 29.8 / 41.5) | |
+| 5 V buck | input caps y 4 (x 155–170), HS / LS FETs (156.5 / 163.5, 11), L (163, 24.5), shunt (163, 35.8), out caps y 42.5, LM5148 (172, 22) | SW pads face the inductor |
+| J7 (CTRL harness) | (182.5, 26), rot 90, right end | CTRL stands just beyond the board end |
+| Logic (expanders, ADC, LMR16006) | auto-placed under modules 4/5, low parts only | |
+
+### High-current copper (IPC-2152, 2 oz outer = 70 µm, 1 oz inner = 35 µm)
+
+| Path | Current | Copper | Cross-section | Density |
+|---|---|---|---|---|
+| BUS_SW at J1 (4 PTH legs, all layers) | 19 A | J1 area F 9.5 mm + In2 9.5 mm + B 9.5 mm | 0.67 + 0.33 + 0.67 = 1.67 mm² | ≈ 11 A/mm² |
+| +24V_IN band to the eFuses (left) | ≤ 10.1 A | F 8.4 mm + In2 6.5 mm + B 6.5 mm | 0.59 + 0.23 + 0.46 = 1.27 mm² | ≈ 8 A/mm² |
+| +24V_IN band to port 1 + buck (right) | ≤ 8.9 A | In2 6.5 mm + B 6.5 mm (+ F locally) | 0.68 mm² | ≈ 13 A/mm² |
+| +24V_PD140 (FET → Micro-Fit) | 6.3 A | F pour ≈ 9 mm | 0.63 mm² | ≈ 10 A/mm² |
+| +24V_Cx (eFuse → module pad) | 3.2 A | F pour 8 mm, 9 mm long | 0.56 mm² | ≈ 6 A/mm² |
+| +5V_USB (buck → USB-A switches) | 12 A | In2 15 mm + B 5.5 mm (+ F 6.7 mm at the caps) | 0.53 + 0.39 = 0.92 mm² | ≈ 13 A/mm² |
+
+These are gross widths. Clearances, vias and crossing traces take roughly a third away, so the real densities are
+≈ 12–20 A/mm². IPC-2152 puts about 20 A/mm² at roughly a 10 °C rise for wide 2 oz outer pours, so all of these are at
+or below a 10 °C rise.
+
+Stitching vias (0.8/0.4 mm, generated by `STITCH`, keeping 0.35 mm from other-net copper) tie the F/In2/B layers of
+each power pour together:
+- +24V_IN band: 2.5 mm pitch
+- J1 area: 2 mm pitch
+- buck input: 1.6 mm pitch
+- +5V output: 1.8 mm pitch
+- PD140 output: 1.8 mm pitch
+
+Each 0.4 mm via carries ≈ 1 A, and there are ≥ 20 vias per path.
+
+Power pours connect pads solid. GND pours use thermal reliefs. The `starved_thermal` DRC warnings are GND pads
+where the F/B pour reaches with only one spoke. Those pads also have their own via to the In1 plane, so the
+warnings are harmless.
+
+### PD30 card layout (`pd30/pd30_layout.py`)
+
+- **43.8 × 20 mm, 4 layers.**
+- Along the card: USB-C at x 0 (flush with the edge, centred on the 20 mm height), 100 µF output polymer, 22 µH
+  inductor, 100 µF input electrolytic.
+- VIN and GND pads at the far corners: (41.3, 2.5) and (41.3, 17.5).
+- The IP6520T sits on the back, under the inductor. Its EPAD thermal vias go to the In1 GND plane. Only low parts go
+  on the back, since 6.8 mm is free behind the card.
+- In2 after routing: VIN pour (x 24–43) and VBUS pour (x 0.5–22).
+- **DRC: 0 errors, 0 unconnected.** One `starved_thermal` warning: a GND pad on B.Cu with one spoke, which also has
+  its own via to In1.
+- Renders: `pd30/pd30-top.png`, `pd30/pd30-iso.png`.
