@@ -1,18 +1,10 @@
 ** Drc report for bank.kicad_pcb **
-** Created on 2026-11-16T18:58:52+0200 **
+** Created on 2026-11-16T23:29:23+0200 **
 ** Report includes: Errors **
 
 ** Found 0 DRC violations **
 
-** Found 2 unconnected pads **
-[unconnected_items]: Missing connection between items
-    Local override; error
-    @(37.2225 mm, 98.1900 mm): Track [TERM_N] on B.Cu, length 2.2931 mm
-    @(26.7100 mm, 98.3400 mm): Pad 2 [TERM_N] of R66 on F.Cu
-[unconnected_items]: Missing connection between items
-    Local override; error
-    @(17.7300 mm, 59.5400 mm): Track [TPS_OV] on B.Cu, length 0.9658 mm
-    @(17.6375 mm, 59.6250 mm): Pad 8 [TPS_OV] of U5 on F.Cu
+** Found 0 unconnected pads **
 
 ** Found 0 Footprint errors **
 

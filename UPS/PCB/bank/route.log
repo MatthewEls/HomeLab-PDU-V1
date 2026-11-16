@@ -7,13 +7,28 @@ step: b.auto_place(nets)
 step: b.zones()
 step: route round 1
 power copper: 15 paths, 191 stitching vias
-  repair 1: ripping up 17 segments (shorts, clearance, open nets) on ['FAN3_TACH', 'TERM_N']
-  repair 2: ripping up 11 segments (shorts, clearance, open nets) on ['FAN3_TACH', 'TERM_N']
-  repair 3: ripping up 142 segments (shorts, clearance, open nets) on ['+12V', 'FAN3_PWM_G', 'FAN3_TACH', 'FLED2', 'TERM_N', 'USB_DN']
-  unconnected after round 1: 6
+  unconnected after round 1: 1
 step: route round 2
-  repair 1: ripping up 76 segments (shorts, clearance, open nets) on ['+12V', 'BQ_CHG', 'BQ_REG1', 'FAN3_TACH', 'FB_12V', 'WAKE_IN']
-  repair 2: ripping up 67 segments (shorts, clearance, open nets) on ['+12V', 'FAN3_TACH']
-  repair 3: ripping up 394 segments (shorts, clearance, open nets) on ['+12V', '+3V3', 'BOOT', 'BQ_ALERT', 'CHAIN_IN', 'CHG_EN', 'CHG_IMON', 'CMP_N', 'FAN1_PWM_G', 'FAN2_TACH', 'FAN3_TACH', 'FAN4_TACH', 'FB_12V', 'OUT_SENSE', 'TERM_G', 'U0TXD']
-  unconnected after round 2: 16
+  unconnected after round 2: 1
 step: route round 3
+  unconnected after round 3: 1
+step: route round 4
+  unconnected after round 4: 1
+step: fill
+finish: FAN3_TACH: 7 In2 segments
+finish: nothing left (pass 2)
+finish: 0 connections still open
+step: outputs
+** Drc report for bank.kicad_pcb **
+** Created on 2026-11-16T23:29:23+0200 **
+** Report includes: Errors **
+
+** Found 0 DRC violations **
+
+** Found 0 unconnected pads **
+
+** Found 0 Footprint errors **
+
+** End of Report **
+
+EXIT 0

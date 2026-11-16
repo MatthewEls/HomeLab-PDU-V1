@@ -455,7 +455,25 @@ outside the power copper.
 * Gate nets escape between the two FET rows through the 5 mm channel between the DSG_P tracks
   (In2 + vias).
 
-**Status:**
-* Placement plus the pre-drawn power copper are DRC-clean apart from unconnected items: 0 clearance,
-  0 short and 0 courtyard errors in a `--no-route` run.
-* Routing waits for the lead's Freerouting update (2.1 drops nets from its `.ses`).
+**Routing and DRC (2026-11-16, clean full rebuild):** **DRC 0 errors, 0 unconnected, 0 footprint errors**,
+with schematic parity checked (`drc.rpt`).
+* Router: Freerouting 1.9 through the shared `pcbgen.py`. Settings: `ROUTE_PASSES = 60`, `ROUTE_THREADS = 0`
+  (optimiser off: on 2 threads it ran out of heap, on 1 it overran the timeout), 4 rounds.
+* Freerouting left 1 connection open (FAN3_TACH). `bank_finish.py` closed it with 7 In2 segments.
+  * `bank_finish.py` is a small grid router (0.1 mm grid) for the connections Freerouting leaves open. It
+    tries In2 first, then F/In2/B with vias, at 0.2/0.2 mm, falling back to 0.15/0.15 mm with 0.45/0.2 mm vias.
+  * It also deletes Freerouting's occasional overlapping stubs before reconnecting.
+* Copper: tracks F.Cu ≈ 1.65 m, In2 ≈ 2.29 m, B.Cu ≈ 1.86 m; 571 vias, including the 191 power stitching vias.
+* `bank.kicad_dru` allows a single thermal spoke for small pads and connector pins in the pours.
+* Placement changes made while routing:
+  * U5 (TPS16630) turned 270° so its control pins face the logic area. At 0°/180° one of them was boxed in
+    by the 5 A copper every time.
+  * R66 pulled next to Q12/Q13.
+  * The BAT_F bulk capacitors moved off the back of U5.
+  * `EDGE_KEEPOUT = 0.8`.
+* Outputs:
+  * `fab/`: Gerbers + drill (zip), pick-and-place, BOM, STEP;
+  * `bank-top.png` and `bank-iso.png` (renders);
+  * `bank.kicad_pcb`.
+* Freerouting 1.9 does not give identical results from run to run. A rebuild may leave a different net open
+  for `bank_finish.py` to close, so re-check `drc.rpt` after every rebuild.

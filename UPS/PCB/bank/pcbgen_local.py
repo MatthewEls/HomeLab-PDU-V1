@@ -163,6 +163,7 @@ def _run(cmd, *a, **kw):
 
 
 _ROUTE_OIT = [2.0]
+_REPAIR_OPEN = [False]     # also rip up nets left open (layout REPAIR_OPEN); off: it diverged on BANK
 pcbgen.subprocess.run = _run
 
 
@@ -183,7 +184,7 @@ def _drc_offenders(board, base):
     bad = set()
     open_nets = set()
     for block in re.split(r"\n(?=\[)", text):
-        if block.startswith("[unconnected_items]"):
+        if block.startswith("[unconnected_items]") and _REPAIR_OPEN[0]:
             open_nets |= {n for n in re.findall(r"(?:Pad \S+|Track|Via) \[([^\]]+)\]", block)
                           if n not in ("GND", "VSS", "BAT_F", "BUS_P", "DSG_P", "PACK_POS")}
             continue
@@ -204,6 +205,7 @@ def _drc_offenders(board, base):
 
 def _route(self, base):
     _ROUTE_OIT[0] = getattr(self.L, "ROUTE_OIT", 2.0)
+    _REPAIR_OPEN[0] = getattr(self.L, "REPAIR_OPEN", False)
     if not getattr(self, "_power_done", False):        # main() may call route() several rounds
         add_power_copper(self.board, self.L)
         self._power_done = True
@@ -214,29 +216,11 @@ def _route(self, base):
         if not victims:
             break
         nets = sorted({v.GetNetname() for v in victims})
-        print(f"  repair {attempt + 1}: ripping up {len(victims)} segments (shorts, clearance, open nets) on {nets}", flush=True)
-        # rip up the offending nets, plus every other unlocked track near their pads (radius grows each try),
-        # so the router meets a different situation instead of repeating the same dead end
-        rad = 2.0 * attempt                    # try 1: the nets only; then 2 mm, 4 mm around their pads
-        pts = []                               # plain floats (mm): no SWIG box objects kept around
-        for fp in self.board.GetFootprints():
-            for p_ in fp.Pads():
-                if p_.GetNetname() in nets:
-                    q_ = p_.GetPosition()
-                    pts.append((pcbnew.ToMM(q_.x), pcbnew.ToMM(q_.y)))
-
-        def near(t_):
-            ends = [t_.GetPosition()] if t_.Type() == pcbnew.PCB_VIA_T else [t_.GetStart(), t_.GetEnd()]
-            for e in ends:
-                ex, ey = pcbnew.ToMM(e.x), pcbnew.ToMM(e.y)
-                if any(abs(ex - px) < rad and abs(ey - py) < rad for (px, py) in pts):
-                    return True
-            return False
-        for t_ in list(self.board.GetTracks()):
-            if t_.IsLocked() or t_.GetNetname() in ("GND",):
-                continue
-            if t_.GetNetname() in nets or (rad > 0 and near(t_)):
-                self.board.Delete(t_)          # Delete (not Remove): frees the item, keeps SWIG's tables sane
+        print(f"  repair {attempt + 1}: deleting {len(victims)} offending segments on {nets}", flush=True)
+        # delete only the offending segments/vias (whole-net and neighbourhood rip-ups diverged on BANK);
+        # the next router pass reconnects the gap with fresh wiring
+        for t_ in victims:
+            self.board.Delete(t_)              # Delete (not Remove): frees the item, keeps SWIG's tables sane
         base.with_suffix(".ses").unlink(missing_ok=True)
         _orig_route(self, base)
 
@@ -374,6 +358,38 @@ def auto_place(self, nets):
 
 
 pcbgen.Builder.auto_place = auto_place
+
+# ----------------------------------------------------------------------------- 5. hand-finished connections
+# FINAL_TRACKS in the layout: [(net, layer, width, [points...])] drawn after the last routing round, before the
+# final pours. For the odd connection Freerouting leaves open (its result is deterministic for a given input).
+_orig_zones2 = pcbgen.Builder.zones
+
+
+def _zones_final(self, key="ZONES"):
+    if key == "ZONES_AFTER" and "--no-route" not in sys.argv:
+        if getattr(self.L, "FINISH", False):
+            import bank_finish
+            left = bank_finish.finish(self.board, self.folder / self.L.NAME, self.L.W, self.L.H,
+                                      edge=getattr(self.L, "EDGE_KEEPOUT", 0.45))
+            print(f"finish: {left} connections still open", flush=True)
+        n = 0
+        for (net, lyr, width, pts) in getattr(self.L, "FINAL_TRACKS", []):
+            xy = [_pt(self.board, p) for p in pts]
+            for a, b in zip(xy, xy[1:]):
+                tr = pcbnew.PCB_TRACK(self.board)
+                tr.SetStart(V(*a))
+                tr.SetEnd(V(*b))
+                tr.SetWidth(MM(width))
+                tr.SetLayer(self.board.GetLayerID(lyr))
+                tr.SetNet(self.board.FindNet(net))
+                self.board.Add(tr)
+                n += 1
+        if n:
+            print(f"final tracks: {n} segments added by hand", flush=True)
+    return _orig_zones2(self, key)
+
+
+pcbgen.Builder.zones = _zones_final
 
 if __name__ == "__main__":
     if "--no-route" in sys.argv:          # still draw the power copper so the placement can be reviewed

@@ -40,7 +40,7 @@ FIXED = {
     "=SI2319A": (10.5, 4.5, 90), "=200R 1W#1": (18.0, 4.0, 0), "=200R 1W#2": (27.0, 4.0, 0),
     "D11": (36.0, 4.0, 0),
     # charge row
-    "=BSC010N04LS (CHG)": (10.0, 56.5, 270), "=TPS16630PWPR": (20.8, 58.3, 0),
+    "=BSC010N04LS (CHG)": (10.0, 56.5, 270), "=TPS16630PWPR": (20.8, 58.3, 270),
     "=BSC010N04LS (charge block)": (31.5, 57.0, 270),
     # BMS
     "=CELLS (XH-7)": (3.7, 88.0, 90),
@@ -59,7 +59,11 @@ FIXED = {
     "=FRONT (btn + LEDs)": (38.0, 94.0, 0),
     "=FAN1": (9.5, 92.3, 0), "=FAN2": (21.0, 92.3, 0), "=FAN3": (49.5, 52.5, 270), "=FAN4": (49.5, 64.0, 270),
 }
-NEAR = {"R66": (40.5, 94.5)}     # TERM_N pull-up next to Q12/Q13 (was pulled to the board edge)
+NEAR = {"R66": (40.5, 94.5),       # TERM_N pull-up next to Q12/Q13 (was pulled to the board edge)
+        # U5 at 270 deg: pins 11-20 (OUT, ILIM, SHDN, IMON, FLT) face the logic area below, pins 1-10 face up
+        # BAT_F bulk caps (C1/C2 4.7uF, C3 100nF) beside the BAT_F pour, not on the back under U5
+        "C1": (2.5, 59.0), "C2": (2.5, 61.0), "C3": (13.0, 33.5),
+        "=115k": (26.0, 55.5), "=178k": (26.0, 58.0), "=3.57k": (26.0, 60.5), "=15k": (26.0, 62.5)}
 # keep auto-placed parts out of the power copper corridors (both sides)
 KEEPOUT = [
     (3.0, 8.0, 12.0, 30.0),        # PACK+ neck (back side under F1 too)
@@ -82,6 +86,7 @@ ROUTE_PASSES = 60
 ROUTE_THREADS = 0          # Freerouting 1.9: -mt 0 = no post-route optimiser (it ran out of heap / time on BANK)
 ROUTE_TIMEOUT = 3600
 ROUTE_OIT = 2.0          # stop the optimiser when a pass gains < 2 %
+REPAIR_TRIES = 0          # the DRC-driven rip-up deleted vias the router then did not restore; off
 
 # ------------------------------------------------------------------ power copper (pcbgen_local.py)
 # (net, layers, width_mm, [points: (x, y), "REF.PAD" or "REF.PAD@dx,dy"])
@@ -135,3 +140,7 @@ NETCLASSES = {
     "Charge": dict(width=0.3, clearance=0.2, via=0.8, drill=0.4, nets=["CHG_A", "CHG_B"]),
     "Supply": dict(width=0.25, clearance=0.15, via=0.6, drill=0.3, nets=["+3V3", "GND", "VSS"]),
 }
+
+# Connections Freerouting leaves open are finished by bank_finish.py (grid router on In2 / 3 layers) after the
+# last routing round, before the final pours.
+FINISH = True
