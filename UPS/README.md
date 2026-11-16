@@ -13,6 +13,10 @@ This is a derivative of the HomeLab PDU and is released under the same licence, 
 
 ## Locked decisions (2026-11-15), shell phase
 
+> **2026-11-16: one parts kit for every version.** Every design (19", both 10" depths, internal
+> battery, expansion banks) uses the same components and shared boards. A version only differs in
+> how many blocks it fits. The kit and every board-to-board cable are in [`INTERCONNECT.md`](INTERCONNECT.md).
+
 1. **2U single chassis with an internal shelf** for both 19" and 10". The PSU and electronics
    compartment sits on top, the battery compartment below, and the shelf is a heat/fire barrier.
    The 2U ears allow 6 rack screws per side. Expansion banks still chain below.
@@ -162,12 +166,12 @@ Top view, front at the bottom of the page:
   - **Removed:** Q1 and its gate network.
   - **Added:**
     - one **eFuse per USB-C channel** where F2–F6 were (on/off, current limit, current monitor);
-    - an **ESP32-C3-MINI-1** with a 3V3 buck;
+    - an **ESP32-S3-MINI-1** with a 3V3 buck;
     - an **RS-485** transceiver with a JST-PH 4 **CTRL** header;
     - PWM FETs for his two fan headers;
     - a front header for the LEDs and USB.
   - **With the UPS:** the UPS's ESP32-S3 commands the board over RS-485.
-  - **Without a UPS:** the ESP32-C3 runs it standalone over Wi-Fi (web UI, MQTT / Home Assistant).
+  - **Without a UPS:** the ESP32-S3 runs it standalone over Wi-Fi (web UI, MQTT / Home Assistant).
     That covers his issue #31.
 - **Limits compared with the main version:**
   - one PSU (300W, shared with charging, so the firmware throttles charging);
@@ -202,7 +206,7 @@ levels must never be connected directly: the equalising current can exceed 100A.
   each other, and the fullest bank naturally supplies first.
 - **Charge through a current-limited switch** (≈ 5A). A full and an empty bank equalise slowly; the
   firmware watches the switch temperature and pauses if needed.
-- **ESP32-C3 + CAN** on each bank board:
+- **ESP32-S3 + CAN** on each bank board:
   - it reads its own BMS and reports to the UPS controller over the CAN bank bus;
   - it takes its ID from its position in the chain;
   - the last bank (nothing on BUS OUT) switches its own bus termination on.
@@ -753,7 +757,7 @@ here; next step is the offline JLC parts database).
 | Mains | IEC C14 inlet with fuse holder (T6.3A) and switch; 2 × T3.15A inline fuses, one per PSU | Single input, split internally to both PSUs | |
 | Barrel jacks | 5.5 × 2.1mm panel jack, M8 (DC-099 style) | Identical for all 6 ports; stickers mark the voltage | Check the current rating ≥ 5A |
 | Fans | Noctua NF-A4x20 PWM (19" units), NF-A4x10 PWM (10" UPS, 10" banks, 19" battery shelf) | Cooling requirement R13 | |
-| Bank board (each bank) | Ideal diode (LM74700 + FET, discharge), current-limited charge switch (~5A), ESP32-C3-MINI-1, CAN transceiver (e.g. TCAN1042), auto-termination | Daisy-chained expansion banks | One per bank |
+| Bank board (each bank) | Ideal diode (LM74700 + FET, discharge), current-limited charge switch (~5A), ESP32-S3-MINI-1, CAN transceiver (e.g. TCAN1042), auto-termination | Daisy-chained expansion banks | One per bank |
 | Bank connectors | XT90 panel IN/OUT, GX12-7 IN/OUT (CAN H/L, GND, chain-ID, wake, 2 spare) | | |
 
 ---
