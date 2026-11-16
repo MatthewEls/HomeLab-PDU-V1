@@ -1,0 +1,8 @@
+step: b.nets(nets)
+step: b.rules()
+step: b.outline()
+step: b.resolve(comps)
+step: b.place_fixed()
+step: b.auto_place(nets)
+step: b.zones()
+step: route

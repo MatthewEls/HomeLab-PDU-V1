@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "bank")(type "KiCad")(uri "${KIPRJMOD}/bank.kicad_sym")(options "")(descr "BANK hand-written symbols (BQ76942 PFB, TPS16630 PWP)"))
+)

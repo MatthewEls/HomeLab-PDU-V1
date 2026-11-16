@@ -1,0 +1,12 @@
+ERC report (2026-11-16T13:55:20+0200, Encoding UTF8)
+Report includes: Errors, Warnings, Exclusions
+
+***** Sheet /
+[footprint_link_issues]: Footprint 'VQFN-HR-26_L4.0-W3.5_TPS55288RPMR' not found in library 'ups_lcsc'.
+    ; warning
+    @(594.36 mm, 234.95 mm): Symbol U8 [TPS55288RPM]
+[footprint_link_issues]: Footprint 'VQFN-HR-26_L4.0-W3.5_TPS55288RPMR' not found in library 'ups_lcsc'.
+    ; warning
+    @(712.47 mm, 321.31 mm): Symbol U9 [TPS55288RPM]
+
+ ** ERC messages: 2  Errors 0  Warnings 2

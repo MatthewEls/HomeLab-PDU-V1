@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "pwr")(type "KiCad")(uri "${KIPRJMOD}/pwr.kicad_sym")(options "")(descr "PWR hand-written symbols (BQ25822, LM5069, TPS3420)"))
+)
