@@ -631,6 +631,38 @@ Every 19" front in Matthew's build is **one piece** (sheet metal, no print-bed s
 
 ---
 
+### 5.8 Case parts for manufacture (sheet metal)
+
+`CAD/sheetmetal_case.py` turns the 2U chassis into parts a laser-cut and bending shop can make,
+for all three variants (`19in_2U`, `10in_2U_orig`, `10in_2U_deep`). For each part it writes:
+- a folded STEP model;
+- a flat-pattern DXF with CUT and BEND layers;
+- an SVG preview.
+
+Each variant also gets a `PARTS.md` table in `CAD/sheetmetal/<variant>/`. Renders are in
+`renders/sheetmetal/`.
+
+| # | Part | Material | 19" flat size | Notes |
+|---|---|---|---|---|
+| 01 | Front panel | 2.0mm | 482.6 × 88.1 | Flat faceplate with ears. PEM FH-M3 studs on the back pass through the tray and lid tabs, so no screws show on the front. PEM standoffs hold the display; the fans screw to the back. |
+| 02 | Rear panel | 1.5mm | 453 × 100 | Vent field and connector cut-outs. 10mm returns on all four sides, inside the box. |
+| 03 | Base tray | 1.5mm | 611 × 309 | Floor and both walls in one U. Front tabs sit between the fans. PEM nuts for the lid, shelf, brackets and rear panel. |
+| 04 | Lid | 1.2mm | 464 × 310 | Side flanges overlap the walls outside. Front tabs take the faceplate studs. |
+| 05 | Shelf | 1.5mm | 463 × 291 | PSU M4 holes from the Mean Well drawing, board standoffs and a grommet. 15mm flanges down on all sides. |
+| 06 | Rear bracket ×2 | 1.5mm | 99 × 64 | Slotted for depth adjustment. Rack flange on the 2U hole pitch. |
+
+**Bend assumptions:** 90° bends, inside radius R = t, K = 0.44. The shop should confirm these
+for their tooling; the DXFs regenerate in about a minute.
+
+**Checks on the generated parts:**
+- No two parts overlap in the assembled positions.
+- All 88 fastener positions are pin-tested through both mating parts.
+
+**Still to confirm with real parts:**
+- the HRP-300 cross hole spacing (assumed 75mm);
+- the display standoff positions (Waveshare outline drawing);
+- the PEM part numbers against the shop's stock.
+
 ## 5A. DC outputs (19" versions)
 
 For networking gear: TP-Link Omada ER605 V2 (12V / 1A), TL-SG108PE V5 (53.5V / 1.31A, 64W PoE budget).
