@@ -61,6 +61,10 @@ FIXED = {
     "C80": (64.6, 28.0, 90), "C81": (59.5, 33.8, 0), "C82": (64.6, 33.0, 90), "C83": (54.5, 35.6, 0),   # AUX2 VOUT
     "=10mR 1% 1W (25121WF100MT4E)#2": (50.0, 39.6, 180), "C85": (46.0, 43.5, 0),                          # AUX2 shunt/out
     "C6": (55.3, 44.0, 90), "C7": (55.3, 49.0, 90),                                         # +24V_P bulk at U1 OUT
+    # 53.5 V feedback divider + 48 V jumper on the back, next to the +53V vias at (20.4 / 21.8, 24.6); OVP dividers of
+    # the 53.5 V eFuses next to their pins (HV parts are placed by hand: the router keeps 0.6 mm around them)
+    "R58": (23.4, 26.8, 180, "B"), "JP1": (23.4, 28.6, 180, "B"), "R59": (26.6, 26.8, 180, "B"),
+    "R81": (29.0, 49.2, 0, "B"), "R85": (42.0, 49.2, 0, "B"),
     "C1": (56.0, 56.2, 90), "C2": (56.4, 53.4, 90), "C52": (16.2, 22.6, 0),
     # back side: port eFuses in two rows of three above J3, each with its SS110 output clamp on its left;
     # ADCs + expander to their right; the 3.3 V logic buck under the 12 V buck
@@ -70,9 +74,9 @@ FIXED = {
     "=TPS16630PWPR (DC2)": (11.0, 44.5, 180, "B"), "=TPS16630PWPR (DC3)": (24.0, 44.5, 180, "B"),
     "=TPS16630PWPR (DC4)": (37.0, 44.5, 180, "B"), "=TPS16630PWPR (DC1)": (11.0, 54.0, 180, "B"),
     "=TPS16630PWPR (AUX1)": (24.0, 54.0, 180, "B"), "=TPS16630PWPR (AUX2)": (37.0, 54.0, 180, "B"),
-    "=SS110 (out clamp)#1": (4.6, 54.0, 90, "B"), "=SS110 (out clamp)#2": (4.6, 44.5, 90, "B"),
-    "=SS110 (out clamp)#3": (17.6, 44.5, 90, "B"), "=SS110 (out clamp)#4": (30.6, 44.5, 90, "B"),
-    "=SS110 (out clamp)#5": (17.6, 54.0, 90, "B"), "=SS110 (out clamp)#6": (30.6, 54.0, 90, "B"),
+    "=SS110 (out clamp)#1": (4.6, 54.0, 270, "B"), "=SS110 (out clamp)#2": (4.6, 44.5, 270, "B"),
+    "=SS110 (out clamp)#3": (17.6, 44.5, 270, "B"), "=SS110 (out clamp)#4": (30.6, 44.5, 270, "B"),
+    "=SS110 (out clamp)#5": (17.6, 54.0, 270, "B"), "=SS110 (out clamp)#6": (30.6, 54.0, 270, "B"),
     "=ADC128D818CIMT (ADC_I)": (49.2, 44.5, 0, "B"), "=ADC128D818CIMT (ADC_V)": (49.2, 53.0, 0, "B"),
     "=TCA9535PWR": (50.5, 19.5, 0, "B"),
     "=LMR16006XDDCR": (13.0, 31.0, 0, "B"), "=22uH 1.3A (SWPA4030S220MT)": (19.0, 31.0, 0, "B"),

@@ -175,6 +175,7 @@ def stitch(self):
                     v.SetDrill(MM(dr))
                     v.SetNet(ni)
                     self.board.Add(v)
+                    self._stitched = getattr(self, "_stitched", []) + [v]
                     placed.append((x, y))
                     count += 1
                 y += pitch
@@ -201,15 +202,60 @@ pcbgen.Builder.route = route
 _orig_zones = pcbgen.Builder.zones
 
 
+def prune_stitch(self):
+    """Fill, then drop stitching vias that touch their net's copper on fewer than two layers (they would be
+    dangling after other nets carved the pour), and fill again."""
+    self.fill()
+    zl = {}
+    for z in self.board.Zones():
+        if not z.GetIsRuleArea():
+            zl.setdefault(z.GetNetname(), []).append(z)
+    gone = 0
+    for v in getattr(self, "_stitched", []):
+        hits = sum(1 for z in zl.get(v.GetNetname(), []) if z.HitTestFilledArea(z.GetLayer(), v.GetPosition(), 0))
+        if hits < 2:
+            self.board.Remove(v)
+            gone += 1
+    print(f"stitching vias removed (not tied to two pour layers): {gone}", flush=True)
+    self.fill()
+
+
+def route_keepouts(self):
+    """ROUTE_KEEPOUT = [(layer, (x0, y0, x1, y1))]: no tracks or vias there while routing, so signal wiring
+    cannot cut a narrow power pour. Registered in self.keepouts, which tools/pcbgen.py drops before the pours."""
+    for (layer, (x0, y0, x1, y1)) in getattr(self.L, "ROUTE_KEEPOUT", []):
+        z = pcbnew.ZONE(self.board)
+        z.SetIsRuleArea(True)
+        z.SetZoneName("pwr_route_keepout")
+        z.SetLayer(self.board.GetLayerID(layer))
+        z.SetDoNotAllowTracks(True)
+        z.SetDoNotAllowVias(True)
+        z.SetDoNotAllowPads(False)
+        z.SetDoNotAllowCopperPour(False)
+        z.SetDoNotAllowFootprints(False)
+        o = z.Outline()
+        o.NewOutline()
+        for (x, y) in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+            o.Append(MM(x), MM(y))
+        self.board.Add(z)
+        self.keepouts = getattr(self, "keepouts", []) + [z]
+
+
 def zones(self, key="ZONES"):
     """Hook into tools/pcbgen.py main(): routing-time zones also get the edge keep-out; the after-route step
     sets solid GND pads, drops the stitching vias and pours the merged power rectangles."""
     if key == "ZONES":
         _orig_zones(self, key)                  # (the edge keep-out is now built into tools/pcbgen.py)
+        route_keepouts(self)
     elif key == "ZONES_AFTER":
+        for z in list(self.board.Zones()):      # routing-time spine keep-outs (they survive the board reload)
+            if z.GetIsRuleArea() and z.GetZoneName() == "pwr_route_keepout":
+                self.board.Remove(z)
+        self.board.Save(str(Path(self.board.GetFileName()).with_name(self.L.NAME + "-routed.kicad_pcb")))
         solid_pads(self)
         stitch(self)
         zones_after(self)
+        prune_stitch(self)
     else:
         _orig_zones(self, key)
 

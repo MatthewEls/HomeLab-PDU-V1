@@ -468,7 +468,7 @@ Ambient inside the 2U electronics bay is assumed to be **50 °C**. Rθ(J-A) on 2
 
 ---
 
-## 11. Layout (rev 0.1 draft)
+## 11. Layout (rev 0.1)
 
 **Files:**
 - `pwr_layout.py`: placement, keep-outs, power pours, stitching.
@@ -533,8 +533,60 @@ The 470 µF THT cans stay on PWR.
 | AON_DCF / DC_OUT (DC tap) | 6 A | 5.8 / 8 mm | F + In2 + B | ≥ 1 mm² | ≤ 6 A/mm² |
 | GND | all returns | In1 solid plane + F/B/In2 pours | 4 layers | — | 4 mm stitching grid |
 
-- Measured zone fill is 75–99 % of each rectangle; the rest is clearance around other nets.
+- **Measured fill** (copper ÷ rectangle, F / In2 / B; the rest is clearance around other nets and signal wiring):
+
+  | Net | F.Cu | In2.Cu | B.Cu |
+  |---|---|---|---|
+  | PSU_A | 98 % | 95 % | 99 % |
+  | PSU_B | 99 % | 95 % | 99 % |
+  | PSUA_IN | 70 % | 90 % | 91 % |
+  | PSUB_IN | 76 % | 93 % | 88 % |
+  | BUS | 76 % | 74 % | 79 % |
+  | BQ_IN | 72 % | 71 % | 77 % |
+  | SW (F only) | 95 % | — | — |
+  | BQ_L | 84 % | 62 % | 33 % |
+  | BAT | 80 % | 87 % | 89 % |
+  | HS_D | 67 % | 19 % | 51 % |
+  | BUS_SW | 94 % | 96 % | 100 % |
+  | AON_DCF | 81 % | 94 % | 95 % |
+  | DC_OUT | 63 % | 31 % | 35 % |
+
+- **BUS spine:** during routing there is a no-track/no-via keep-out on F.Cu and B.Cu over x 29–34.5, y 53–103 (`ROUTE_KEEPOUT`), so signals cross the spine only on In2. The spine is solid copper on both outer layers. Without the keep-out, the first routed board had signal tracks cutting the spine on all three layers.
+- **Low B/In2 fill is acceptable on these nets:**
+  - **HS_D and BQ_L:** the main current path is short and on F.Cu (RS pad 2 → D²PAK tab is 6 mm; inductor pad 2 → RBAT is 4 mm), so the lower B/In2 fill doesn't matter.
+  - **DC_OUT** carries ≤ 6 A.
 - Each power net's layers are tied by stitching vias, 0.8/0.4 mm on a 1.6 mm grid. About 470 vias at 2–3 A each.
 - **Kelvin sensing:** the INA228 / BQ25822 / LM5069 sense pins connect to the shunt pads through the same net copper. The pours therefore merge the sense and power paths near the shunts. Hand-route net-ties at the shunt pad centres in a later revision for full accuracy.
 
 ### 11.4 Routing / DRC status
+**Router settings:** Freerouting 1.9 through the current `tools/pcbgen.py`.
+- `ROUTE_THREADS = 0` (optimiser off), `ROUTE_PASSES = 100`.
+- `ROUTE_ROUNDS = 2`: a third round hung twice ("normalization of net failed"). `pcbgen_local.route()` keeps the earlier wiring if a later round produces no `.ses`.
+- `EDGE_KEEPOUT = 0.8`.
+- In1 is a GND plane, kept off the router through the `PLANE_GND` class.
+- In2 is a signal layer during routing and gets power pours afterwards.
+
+**Result (`drc.rpt`, errors): 0 violations, 0 unconnected items.**
+- With `--severity-all` there are only warnings: 32 silk_overlap, 9 silk_edge_clearance and 1 silk_over_copper. These are reference designators, cosmetic.
+- The schematic-parity warnings that `--severity-all --schematic-parity` prints come from pcbgen's footprint-library naming and its `/` net prefix. All boards show them; they are not connection errors.
+
+**Board statistics:**
+- 228 footprints: 155 top, 73 bottom.
+- 2465 track segments: F 1070, In2 512, B 883.
+- 755 vias, including about 370 stitching vias.
+
+**Layer use:**
+- **F.Cu:** parts, signals and power pours.
+- **In1.Cu:** solid GND plane.
+- **In2.Cu:** signals plus power and GND pours after routing.
+- **B.Cu:** bottom-side logic, signals, power pours, and GND elsewhere.
+
+**Router behaviour:** results vary from run to run, so a rebuild can leave 1–4 connections. Rerun the command until `drc.rpt` is clean. `pwr-routed.kicad_pcb` is the routed board before the pours, kept for inspection.
+
+**Renders:** `pwr-top.png`, `pwr-iso.png`. Fabrication files: `fab/` (Gerbers + zip, drill, `pwr-pos.csv`, `pwr-bom.csv`, `pwr.step`).
+
+### 11.5 Open layout items
+1. **Kelvin sense lines:** the shunt sense lines run through the pours (see 11.3). Add net-ties at the shunt pads in a hand pass for accurate INA228 / BQ25822 / LM5069 sensing.
+2. **0 Ω gate resistors and BTST/snubber positions:** these come from the auto-placer. Review the gate-drive loop lengths in KiCad. The BQ25822 is at (24, 78), next to the FET quad.
+3. **Bus bulk:** the 2 × 470 µF THT cans (20 mm tall) stay on PWR. Check their height against the lid in the 2U CAD.
+4. **Hole positions** are final as listed in 11.1, for the lead's CAD update (`PWR10_DZ`, standoff holes).

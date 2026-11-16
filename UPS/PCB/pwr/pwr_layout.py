@@ -1,17 +1,19 @@
-"""PWR board layout, 54 x 130 mm, 4 layers (2 oz outer). Origin top-left, x across (54), y along (130).
+"""PWR board layout, 54 x 150 mm (54 x 130 did not fit, see DESIGN.md section 11), 4 layers, 2 oz outer.
+Origin top-left, x across (54), y along (150). Parts on both sides (5 mm standoffs: <= 4 mm parts on the bottom).
 
-Run:  /usr/bin/python3 UPS/PCB/pwr/pcbgen_local.py UPS/PCB/pwr/pwr_layout.py   (local wrapper of tools/pcbgen.py)
+Run:  /usr/bin/python3 UPS/PCB/pwr/pcbgen_local.py UPS/PCB/pwr/pwr_layout.py   (tools/pcbgen.py main + PWR hooks)
 
 Floor plan (follows UPS/CAD/boards_2u.py pwr()):
   y   0-15  M4 terminals PSU A+ | GND | PSU B+ (cables from the PSUs arrive at this end)
   y  15-33  PSU A OR-ing (left) | bus TVS | PSU B OR-ing (right); INA228s next to their shunts
   y  33-50  bus bulk: 2 x 470 uF + polymer; DC-OK / NTC connectors on the side edges
-  y  50-106 left: BQ25822 stage (RAC -> BQ_IN caps -> 2 HS + 2 LS FETs -> 17 mm inductor -> RBAT);
-            middle: BQ25822 + expander/ADC; right: DC tap (Micro-Fit + fuse + P-FET), J1 (CTRL), logic bucks,
-            LM5069 + D2PAK FET
-  y 115-130 M4 terminals BAT+ | BUS_SW+ | GND (to the breaker / IO board / returns)
-Power copper: ZONES_AFTER rectangles (F.Cu, In2.Cu, B.Cu) per high-current net, priority > GND, pads solid,
-stitched with via grids (STITCH). In1 is a solid GND plane.
+  y  50-135 left: BQ25822 stage (RAC -> BQ_IN caps -> 2 HS + 2 LS FETs -> 17 mm inductor -> RBAT) and BQ25822;
+            middle: BUS spine (x 28.5-35, kept free of signal wiring on F.Cu/B.Cu);
+            right: DC tap (fuse + P-FET + Micro-Fit), J7 CTRL harness, LMR16006, LM5069 + D2PAK FET;
+            bottom side: TCA9535, ADS1115, TPS3420, latch, TPS563201 and most small passives
+  y 135-150 M4 terminals BAT+ | BUS_SW+ | GND (to the breaker / IO board / returns)
+Power copper: PWR_RECTS poured on F.Cu, In2.Cu and B.Cu after routing (priority 2, pads solid), stitched with
+via grids; In1 is a solid GND plane.
 """
 NAME = "pwr"
 W, H = 54.0, 150.0      # lead's hard limit (10in column between CTRL and the battery fans)
@@ -64,6 +66,8 @@ FIXED = {
 KEEPOUT_B = [(0, 0, 54, 50), (0, 50, 20.5, 150), (20, 106, 54, 150), (27, 48, 36, 107), (36, 48, 54, 72)]
 # the BUS spine (bus area -> LM5069 sense resistor) runs down x 28.5-34.5 on F.Cu, In2 and B.Cu
 KEEPOUT_F = [(28.5, 48, 34.5, 104)]
+# no signal tracks/vias across the BUS spine on the outer layers while routing (signals cross on In2 only)
+ROUTE_KEEPOUT = [(ly, (29.0, 53.0, 34.5, 103.0)) for ly in ("F.Cu", "B.Cu")]
 NEAR = {
     "=249k 0.1%": (19.0, 86.0), "=19.1k 0.1%": (21.0, 85.5),          # FB divider next to BQ25822 pin 12
     "=16.5k 0.1%": (21.5, 70.0), "=41.2k 0.1%": (23.5, 70.0),         # ACUV/ACOV divider next to pins 34/35
@@ -71,7 +75,7 @@ NEAR = {
     "=SS56 (output freewheel)": (31.0, 128.0),
     }
 KEEPOUT = []
-SPACING = 0.35
+SPACING = 0.5
 BACK_OK = True          # 0402/0603 passives may go on the back (5 mm standoffs); power pours avoid them
 BACK_IF_FARTHER = 8.0
 ZONES = [("GND", "In1.Cu")]
@@ -107,7 +111,7 @@ NETCLASSES = {
 ROUTE_PASSES = 100
 ROUTE_THREADS = 0       # optimiser off (lead/BANK recipe): routes in minutes
 EDGE_KEEPOUT = 0.8
-ROUTE_ROUNDS = 3        # later rounds that hang are skipped by pcbgen_local.route()
+ROUTE_ROUNDS = 2        # a 3rd round hangs in Freerouting 1.9 ("normalization of net failed")
 ROUTE_TIMEOUT = 2400
 POWER_ZONES_SOLID = True
 SOLID_PADS = ["=BQ25822RRVR", "=DC tap (Micro-Fit 2x2)"]   # EP via array / Micro-Fit GND pins: solid to GND
