@@ -14,6 +14,8 @@ Adds to the shared flow:
   4. after-route pours on In2.Cu (signal layer during routing) are allowed like any other layer;
   5. (IO) TRACK_KEEPOUTS: per-layer track keep-out rule areas under those In2 pours while routing;
   6. (IO) PREROUTE = [(net, layer, width, [(x, y), ...])]: locked tracks drawn before routing (USB-C D+/D- ties).
+  7. (IO) POWER_TRACKS = [(net, [layers], width, [(x, y) | "REF.PAD", ...])] and POWER_VIAS = [(net, (x, y)[, (d, drill)])]:
+     the DC board's format (dc/pcbgen_local.py), used for the port-1 TPS55288 fan-out copied from DC's AUX1.
 The flow itself is tools/pcbgen.main (routing rounds, plane keep-outs, outputs); this file only patches Builder.
 """
 import sys
@@ -206,6 +208,27 @@ def zones_hook(self, key="ZONES"):
             t.SetNet(self.board.FindNet(net))
             t.SetLocked(True)
             self.board.Add(t)
+    for (net, lyrs, width, pts) in getattr(self.L, "POWER_TRACKS", []):   # DC-style power copper (pad refs)
+        xy = [_pad_xy(self.board, q) if isinstance(q, str) else q for q in pts]
+        for lyr in lyrs:
+            for (a, b) in zip(xy, xy[1:]):
+                t = pcbnew.PCB_TRACK(self.board)
+                t.SetStart(V(*a))
+                t.SetEnd(V(*b))
+                t.SetWidth(MM(width))
+                t.SetLayer(self.board.GetLayerID(lyr))
+                t.SetNet(self.board.FindNet(net))
+                t.SetLocked(True)
+                self.board.Add(t)
+    for (net, (x, y), *opt) in getattr(self.L, "POWER_VIAS", []):
+        d_, dr = opt[0] if opt else (0.8, 0.4)
+        v = pcbnew.PCB_VIA(self.board)
+        v.SetPosition(V(x, y))
+        v.SetWidth(MM(d_))
+        v.SetDrill(MM(dr))
+        v.SetNet(self.board.FindNet(net))
+        v.SetLocked(True)
+        self.board.Add(v)
     for (net, x, y, *size) in getattr(self.L, "PREVIAS", []):             # locked vias for those tracks
         v = pcbnew.PCB_VIA(self.board)
         v.SetPosition(V(x, y))
@@ -214,6 +237,15 @@ def zones_hook(self, key="ZONES"):
         v.SetNet(self.board.FindNet(net))
         v.SetLocked(True)
         self.board.Add(v)
+
+
+def _pad_xy(board, spec):
+    ref, num = spec.split(".")
+    pads = [q for q in board.FindFootprintByReference(ref).Pads() if q.GetNumber() == num]
+    if not pads:
+        raise SystemExit(f"POWER_TRACKS: {spec} not found")
+    pos = pads[0].GetPosition()
+    return pcbnew.ToMM(pos.x), pcbnew.ToMM(pos.y)
 
 
 pcbgen.Builder.zones = zones_hook

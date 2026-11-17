@@ -3,12 +3,14 @@ IO - USB output board (19" 2U only). See UPS/INTERCONNECT.md and UPS/PCB/io/DESI
 
 Rear-panel board, 191 x 49 mm (CAD IO_XZ: x -105..86, z -147..-98), 4-layer 2 oz.
   BUS_SW 24 V (~19 A) in on two M4 ring-lug pads (+ / GND), SMCJ33A TVS, 2 x 470 uF bulk.
-  USB-C 1 (140 W)  : LM5069-2 + CSD18532Q5B switched/limited 24 V -> Micro-Fit 2x2 (H11) to the PD140 board;
-                     INA228 reads the LM5069 sense shunt (port-1 current + voltage).
+  USB-C 1 (100 W)  : TPS16630 eFuse (6.0 A, 5.58 A min) -> TPS55288 buck-boost (DC board AUX circuit) -> TPS25751D PD source
+                     (20 V / 5 A PPHV path, 5 V / 3 A from +5V_USB) -> USB-C receptacle at the left end (x 13.4);
+                     INA228 on the 10 mR output shunt (port-1 current + voltage).
   USB-C 2..4 (65 W): TPS16630 eFuse (3.6 A) -> two pads for a vertically mounted XPM52C module (his pads).
   USB-C 5 (30 W)   : TPS16630 eFuse (2.0 A) -> two pads for the PD30 carrier card (IP6520T, ./pd30/).
   USB-A 1..5       : LM5148 24 V -> 5 V / 12 A buck; per port TPS2557 switch (2.65 A min) + TPS2514A DCP.
-  Control          : 2 x TCA9535 (enables / faults), ADC128D818 (4 x IMON, 2 x NTC, 5 V, 24 V), INA228.
+  Control          : 2 x TCA9535 (enables / faults), ADC128D818 (4 x IMON, 2 x NTC, 5 V, 24 V), INA228,
+                     TPS25751 (0x22) and TPS55288 (0x74) on the same I2C segment.
   Logic            : LMR16006X 24V_IO -> 3.3 V; IO_NRST from CTRL power-cycles the logic rail.
 All ports default OFF (pull-downs on every enable, expanders reset to inputs).
 
@@ -16,7 +18,7 @@ Run:  /opt/eda/bin/python UPS/PCB/io/io_design.py      -> io.kicad_sch / io.kica
 
 Connectors:
   J1  CTRL (JST-GH 8, = CTRL J3): 1 +24V_IO 2 GND 3 GND 4 SDA 5 SCL 6 IO_INT 7 IO_NRST 8 GND
-  J2  PD140 (Micro-Fit 2x2 vertical, H11): 1,2 +24V_PD140   3,4 GND
+  J   USB-C 100W (HRO TYPE-C-31-M-12, same as the PD30 card): rear edge at board x 13.4 (world -91.6)
   J8 / J9  BUS_SW +24 V / GND: M4 PCB terminal XFCN T44007 (60 A, same part as PWR) for the H4 ring lugs
   TP pairs per 65 W / 30 W port: VIN, GND (8.7 mm apart, 1.0 mm drill, as on his board)
   J3..J5  USB-A dual-stacked (Lian Xin XDUF-0426-081): stack k upper port = USB-A k (k = 1..3),
@@ -38,7 +40,6 @@ Design.picker = staticmethod(pick.pick)
 
 FP = {
     "GH8": "Connector_JST:JST_GH_BM08B-GHS-TBT_1x08-1MP_P1.25mm_Vertical",
-    "MF4": "Connector_Molex:Molex_Micro-Fit_3.0_43045-0412_2x02_P3.00mm_Vertical",
     "M4": "io:XFCN_T44007_M4", "M3": "MountingHole:MountingHole_3.2mm_M3_Pad_Via",
     "PAD": "TestPoint:TestPoint_THTPad_2.0x2.0mm_Drill1.0mm",
     "USBA2": "io:USB_A_Stacked_LianXin_XDUF-0426-081",
@@ -48,7 +49,7 @@ FP = {
     "VSSOP10": "Package_SO:VSSOP-10_3x3mm_P0.5mm", "Q5": "Package_TO_SOT_SMD:TDSON-8-1",
     "R2512": "Resistor_SMD:R_2512_6332Metric", "CP10": "Capacitor_SMD:CP_Elec_10x10",
     "C7343": "Capacitor_Tantalum_SMD:CP_EIA-7343-31_Kemet-D",
-    "L1265": "Inductor_SMD:L_TaiTech_TMPC1265_13.5x12.5mm", "L5040": "Inductor_SMD:L_Changjiang_FNR5040S",
+    "L1265": "Inductor_SMD:L_TaiTech_TMPC1265_13.5x12.5mm", "L1004": "Inductor_SMD:L_Sunlord_MWSA1004S", "L5040": "Inductor_SMD:L_Changjiang_FNR5040S",
     "NTC0603": "Resistor_SMD:R_0603_1608Metric",
 }
 
@@ -75,36 +76,6 @@ def build():
     R("100k", "+24V_IN", "V24_SENSE", block="INPUT")
     R("10k", "V24_SENSE", "GND", block="INPUT")
     C("100nF", "V24_SENSE", "GND", block="INPUT")
-
-    # ------------------------------------------------------------------ port 1: 140 W feed (LM5069)
-    d.block("C1 140W FEED", "LM5069-2: RS 5mR -> ILIM 9.7A min / 11A typ; PLIM 35W (RPWR 18.7k); "
-            "TIMER 470nF (22ms); OVLO 30V; UVLO = enable from expander. INA228 on the same shunt (0x40)")
-    d.part("Device:R", "R", "5mR 2W LR2512", FP["R2512"], lcsc="C108931", block="C1 140W FEED").conn(
-        {"1": "+24V_IN", "2": "C1_SNS"})
-    u = d.part("io:LM5069", "U", "LM5069MM-2", symbols.SYMS["LM5069"][0], lcsc="C111822", block="C1 140W FEED")
-    u.conn(VIN="+24V_IN", SENSE="C1_SNS", UVLO="C1_UVLO", OVLO="C1_OVLO", TIMER="C1_TIMER", PWR="C1_PWR",
-           GATE="C1_GATE_IC", OUT="+24V_PD140", PGD="PGD_C1", GND="GND")
-    C("100nF/50V", "+24V_IN", "GND", size="0603", block="C1 140W FEED")
-    R("4.7k", "EN_C1", "C1_UVLO", block="C1 140W FEED")          # 3.3 V enable -> 3.06 V at UVLO (> 2.5 V)
-    R("100k", "C1_UVLO", "GND", block="C1 140W FEED")            # default OFF
-    R("110k", "+24V_IN", "C1_OVLO", block="C1 140W FEED")        # 2.5 V x (110k+10k)/10k = 30.0 V
-    R("10k", "C1_OVLO", "GND", block="C1 140W FEED")
-    C("470nF/16V", "C1_TIMER", "GND", block="C1 140W FEED")
-    R("18.7k", "C1_PWR", "GND", block="C1 140W FEED")
-    R("10R", "C1_GATE_IC", "C1_GATE", block="C1 140W FEED")
-    q = d.part("Transistor_FET:CSD18532Q5B", "Q", "CSD18532Q5B", FP["Q5"], lcsc="C882766", block="C1 140W FEED")
-    q.conn({"1": "+24V_PD140", "2": "+24V_PD140", "3": "+24V_PD140", "4": "C1_GATE", "5": "C1_SNS"})
-    d.part("Device:D_Schottky", "D", "SS56 (output clamp)", FP["SMA"], lcsc="C18199169", block="C1 140W FEED").conn(
-        K="+24V_PD140", A="GND")                         # K = OUT, A = GND: inductive kick on the harness
-    C("1uF/50V", "+24V_PD140", "GND", size="0805", block="C1 140W FEED")
-    m = d.part("Connector_Generic:Conn_02x02_Odd_Even", "J", "PD140 (Micro-Fit 2x2)", FP["MF4"], lcsc="C277721",
-               block="C1 140W FEED")
-    m.conn({"1": "+24V_PD140", "2": "+24V_PD140", "3": "GND", "4": "GND"})
-    ina = d.part("Sensor_Energy:INA228", "U", "INA228AIDGSR", FP["VSSOP10"], lcsc="C32710522", block="C1 140W FEED",
-                 Note="global-sourced (kit part, no JLC stock)")
-    ina.conn({"Vin+": "+24V_IN", "Vin-": "C1_SNS", "Vbus": "+24V_IN", "VS": "+3V3", "GND": "GND",
-              "A0": "GND", "A1": "GND", "SDA": "SDA", "SCL": "SCL", "~{Alert}": "IO_INT_L"})
-    C("100nF", "+3V3", "GND", block="C1 140W FEED")
 
     # ------------------------------------------------------------------ ports 2..5: TPS16630 eFuses
     d.block("USB-C eFUSES", "TPS16630 per port. ILIM = 18/R(k): 4.99k -> 3.61A (65W), 9.09k -> 1.98A (30W). "
@@ -221,11 +192,11 @@ def build():
     C("100nF", "+3V3", "GND", block="CONTROL")
     x2 = d.part("Interface_Expansion:TCA9535PWR", "U", "TCA9535PWR (0x21 faults)", FP["TSSOP24"], lcsc="C130204", block="CONTROL")
     x2.conn({"VCC": "+3V3", "GND": "GND", "SDA": "SDA", "SCL": "SCL", "~{INT}": "IO_INT_L", "A0": "+3V3", "A1": "GND",
-             "A2": "GND", "P00": "FLT_C2", "P01": "FLT_C3", "P02": "FLT_C4", "P03": "FLT_C5", "P04": "PGD_C1",
+             "A2": "GND", "P00": "FLT_C2", "P01": "FLT_C3", "P02": "FLT_C4", "P03": "FLT_C5", "P04": "FLT_C1",
              "P05": "PG_5V", "P10": "FLT_A1", "P11": "FLT_A2", "P12": "FLT_A3", "P13": "FLT_A4", "P14": "FLT_A5"})
     x2.NC("P06", "P07", "P15", "P16", "P17")
     C("100nF", "+3V3", "GND", block="CONTROL")
-    R("10k", "+3V3", "PGD_C1", block="CONTROL")
+    R("10k", "+3V3", "FLT_C1", block="CONTROL")       # port-1 eFuse FLT (0x21 P04)
     adc = d.part("Analog_ADC:ADC128D818", "U", "ADC128D818CIMTX", FP["TSSOP16"], lcsc="C139062", block="CONTROL")
     adc.conn({"V+": "+3V3", "GND": "GND", "SDA": "SDA", "SCL": "SCL", "A0": "GND", "A1": "GND",
               "IN0": "IMON_C2", "IN1": "IMON_C3", "IN2": "IMON_C4", "IN3": "IMON_C5", "IN4": "NTC_BUCK",
@@ -277,16 +248,119 @@ def build():
     for _ in range(4):
         d.part("Mechanical:MountingHole_Pad", "H", "M3", FP["M3"], block="CTRL HARNESS").conn({"1": "GND"})
 
+
+    # ------------------------------------------------------------------ port 1: 100 W USB-C on IO (x 0..22)
+    # Kit parts only where the kit has them: TPS16630 eFuse (as every USB-C port), the DC board's TPS55288 AUX
+    # converter circuit unchanged (same values, same FETs / inductor / shunt), INA228 meter. New: the TPS25751D PD
+    # source controller (integrated 5 V / 3 A and 20 V / 5 A power paths) and its TVS2200. Calculations: DESIGN.md 3.1.
+    blk = "C1 100W"
+    d.block(blk, "TPS16630 3k (6.0A) -> TPS55288 buck-boost 400kHz 6.8uH, external FB: 100k / 29.4k = 5V, "
+                 "+28k 9V, +11.3k 15V, +7.5k 20V (2N7002K from TPS25751 GPIO0..2) -> 10mR (INA228 0x40, I limit) "
+                 "-> TPS25751D PPHV (20V/5A) + PP5V (+5V_USB, 5V/3A) -> TYPE-C-31-M-12. TPS25751 I2C 0x22, TPS55288 0x74")
+    e = d.part("io:TPS16630PWP", "U", "TPS16630PWPR", symbols.SYMS["TPS16630PWP"][0], lcsc="C1849461", block=blk,
+               Note=f"port C1 100W, x={USBC_X0:.1f}")
+    e.conn({"IN": "+24V_IN", "P_IN": "+24V_IN", "UVLO": "EF_UVLO", "OVP": "EF_OVP", "SHDN": "EN_C1",
+            "dVdT": "C1_DVDT", "ILIM": "C1_ILIM", "OUT": "+24V_C1", "~{FLT}": "FLT_C1", "GND": "GND", "EP": "GND"})
+    e.NC("MODE", "PGOOD", "NC", "IMON")                  # MODE open = latch-off; IMON unused (INA228 meters the port)
+    C("1uF/50V", "+24V_IN", "GND", size="0805", block=blk)
+    C("100nF/50V", "+24V_IN", "GND", size="0603", block=blk)
+    R("20k", "EN_C1", "GND", block=blk)                          # SHDN pull-down: default OFF
+    C("22nF/50V", "C1_DVDT", "GND", block=blk)
+    R("3k", "C1_ILIM", "GND", block=blk)                         # EC table point: 3k -> 5.58 / 6.0 / 6.42 A
+    # TPS55288: DC board AUX circuit (dc_design.py "AUX"), external feedback instead of internal
+    u = d.part("io:TPS55288RPM", "U", "TPS55288RPMR (0x74)", symbols.SYMS["TPS55288RPM"][0], lcsc="C9900282637",
+               block=blk, Note="kit part (DC AUX), global-sourced")
+    u.conn({"VIN": "+24V_C1", "EN/UVLO": "C1_EN", "SCL": "SCL", "SDA": "SDA", "DITH/SYNC": "GND", "FSW": "C1_FSW",
+            "MODE": "C1_MODE", "ILIM": "C1_ILIMB", "COMP": "C1_COMP", "CDC": "C1_CDC", "FB/INT": "C1_FB",
+            "VCC": "C1_VCC", "AGND": "GND", "PGND": "GND", "DR1H": "C1_HG", "DR1L": "C1_LG", "BOOT1": "C1_BT1",
+            "SW1": "C1_SW1", "BOOT2": "C1_BT2", "SW2": "C1_SW2", "VOUT": "C1_VO", "ISP": "C1_VO", "ISN": "PPHV_C1"})
+    R("100k", "+24V_C1", "C1_EN", block=blk)                     # EN/UVLO 1.23 V x 110/10 = 13.5 V on
+    R("10k", "C1_EN", "GND", block=blk)
+    R("49.9k", "C1_FSW", "GND", block=blk)                       # Eq 3: 400 kHz
+    R("6.19k", "C1_MODE", "GND", block=blk)                      # Table 7-2: internal VCC, 0x74, PFM
+    R("41.2k", "C1_ILIMB", "GND", block=blk)                     # Eq 5: 8.0 A average inductor limit
+    R("100k", "C1_CDC", "GND", block=blk)                        # ext. FB: +0.15 V at 5 A (drop of shunt + PPHV)
+    R("14.3k", "C1_COMP", "C1_CC", block=blk)                    # Eq 24 (17.9 V -> 20 V, 5 A corner)
+    C("6.8nF", "C1_CC", "GND", block=blk)
+    C("10pF", "C1_COMP", "GND", block=blk, dnp=True)
+    C("10uF/10V", "C1_VCC", "GND", size="0603", block=blk)
+    C("100nF/16V", "C1_BT1", "C1_SW1", block=blk)
+    C("100nF/16V", "C1_BT2", "C1_SW2", block=blk)
+    d.part("Transistor_FET:BSC028N06LS3", "Q", "BSC093N04LSG HS (C1)", FP["Q5"], lcsc="C148252", block=blk).conn(
+        G="C1_HG", D="+24V_C1", S="C1_SW1")
+    d.part("Transistor_FET:BSC028N06LS3", "Q", "BSC093N04LSG LS (C1)", FP["Q5"], lcsc="C148252", block=blk).conn(
+        G="C1_LG", D="C1_SW1", S="GND")
+    d.part("Device:L", "L", "6.8uH 12A (MWSA1004S-6R8MT)", FP["L1004"], lcsc="C408485", block=blk).conn(
+        {"1": "C1_SW1", "2": "C1_SW2"})
+    for _ in range(4):
+        C("10uF/50V", "+24V_C1", "GND", size="1210", lcsc="C337485", block=blk)
+    C("100nF/50V", "+24V_C1", "GND", block=blk)                 # 0402, as DC (VIN pin cap)
+    for _ in range(4):
+        C("22uF/35V", "C1_VO", "GND", size="1210", lcsc="C778721", block=blk)
+    C("100nF/50V", "C1_VO", "GND", size="0603", block=blk)
+    d.part("Device:R", "R", "10mR 1% 1W (25121WF100MT4E)", FP["R2512"], lcsc="C127692", block=blk).conn(
+        {"1": "C1_VO", "2": "PPHV_C1"})
+    # output-voltage select: VOUT = VREF (1.129 V, REF = 03C0h) x (1 + 100k / Rbt); one FET per source PDO
+    R("100k", "PPHV_C1", "C1_FB", block=blk)
+    R("29.4k", "C1_FB", "GND", block=blk)                        # 4.97 V (no PDO GPIO: idle / 5 V)
+    for rv, g in (("28k", "SRC_9V"), ("11.3k", "SRC_15V"), ("7.5k", "SRC_20V")):
+        R(rv, "C1_FB", f"C1_FB_{g[4:]}", block=blk)
+        d.part("Transistor_FET:2N7002", "Q", "2N7002K", FP["SOT23"], lcsc="C22379475", block=blk).conn(
+            {"G": g, "S": "GND", "D": f"C1_FB_{g[4:]}"})
+        R("100k", g, "GND", block=blk)                           # GPIO Hi-Z at reset -> 5 V
+    ina = d.part("Sensor_Energy:INA228", "U", "INA228AIDGSR", FP["VSSOP10"], lcsc="C32710522", block=blk,
+                 Note="global-sourced (kit part, no JLC stock)")
+    ina.conn({"Vin+": "C1_VO", "Vin-": "PPHV_C1", "Vbus": "PPHV_C1", "VS": "+3V3", "GND": "GND",
+              "A0": "GND", "A1": "GND", "SDA": "SDA", "SCL": "SCL", "~{Alert}": "IO_INT_L"})
+    C("100nF", "+3V3", "GND", block=blk)
+    # PD controller (TPS25751D example schematic, SLVSH93A Fig. 9-26)
+    pdc = d.part("io:TPS25751D", "U", "TPS25751DREFR", symbols.SYMS["TPS25751D"][0], lcsc="C30169739", block=blk,
+                 Note="I2C target 0x22 (ADCIN1 = 6, ADCIN2 = 0: SafeMode, index #3); config loaded by CTRL")
+    pdc.conn({"VIN_3V3": "+3V3", "PP5V": "+5V_USB", "PPHV": "PPHV_C1", "ADCIN1": "PD_ADC1", "ADCIN2": "GND",
+              "I2Ct_SCL": "SCL", "I2Ct_SDA": "SDA", "~{I2Ct_IRQ}": "IO_INT_L", "I2Cc_SCL": "PD_CSCL",
+              "I2Cc_SDA": "PD_CSDA", "~{I2Cc_IRQ}": "PD_CIRQ", "LDO_3V3": "PD_3V3", "LDO_1V5": "PD_1V5",
+              "VBUS_IN": "VBUS_C1", "VBUS": "VBUS_C1", "CC1": "C1_CC1", "CC2": "C1_CC2", "GPIO0": "SRC_9V",
+              "GPIO1": "SRC_15V", "GPIO2": "SRC_20V", "GPIO3": "GND", "GPIO4/USB_P": "C1_DP", "GPIO5/USB_N": "C1_DM",
+              "GPIO6": "GND", "GPIO7": "GND", "GPIO11": "GND", "GND": "GND", "GND_PAD": "GND",
+              "DRAIN": "C1_DRAIN", "DRAIN_PAD": "C1_DRAIN"})
+    C("10uF/10V", "+3V3", "GND", size="0603", block=blk)         # CVIN_3V3 (5..10 uF)
+    C("10uF/10V", "PD_3V3", "GND", size="0603", block=blk)       # CLDO_3V3 (5..25 uF)
+    C("10uF/10V", "PD_1V5", "GND", size="0603", block=blk)       # CLDO_1V5 (4.5..12 uF)
+    R("10k", "PD_3V3", "PD_ADC1", block=blk)                     # ADCIN1 = 41.2 / 51.2 = 0.805 -> decoded 6
+    R("41.2k", "PD_ADC1", "GND", block=blk)
+    for n in ("PD_CSCL", "PD_CSDA", "PD_CIRQ"):                  # controller port unused: pulled up (no EEPROM)
+        R("10k", "PD_3V3", n, block=blk)
+    d.part("Device:C_Polarized", "C", "150uF/6.3V polymer", FP["C7343"], lcsc="C542158", block=blk).conn(
+        {"1": "+5V_USB", "2": "GND"})                            # CPP5V >= 120 uF (cSrcBulkShared)
+    C("10uF/10V", "+5V_USB", "GND", size="0603", block=blk)      # >= 10 uF directly at PP5V
+    for _ in range(2):
+        C("22uF/35V", "PPHV_C1", "GND", size="1210", lcsc="C778721", block=blk)
+    C("100nF/50V", "PPHV_C1", "GND", size="0603", block=blk)
+    C("4.7uF/35V", "VBUS_C1", "GND", size="0805", block=blk)    # CVBUS 1..10 uF
+    for _ in range(2):
+        C("10nF/50V", "VBUS_C1", "GND", block=blk)
+    for n in ("C1_CC1", "C1_CC2"):
+        C("330pF/50V", n, "GND", block=blk)                      # CCCy 200..480 pF incl. connector
+    d.part("io:TVS2200", "D", "TVS2200DRVR", symbols.SYMS["TVS2200"][0], lcsc="C523793", block=blk).conn(
+        {"4": "VBUS_C1", "5": "VBUS_C1", "6": "VBUS_C1", "1": "GND", "2": "GND", "3": "GND", "7": "GND"})
+    j = d.part("Connector:USB_C_Receptacle_USB2.0_16P", "J", "USB-C 100W (TYPE-C-31-M-12)",
+               "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12", lcsc="C165948", block=blk,
+               Note=f"rear panel x={USBC_X0:.1f} (port 1), same receptacle as the PD30 card")
+    j.conn({"VBUS": "VBUS_C1", "GND": "GND", "SHIELD": "GND", "CC1": "C1_CC1", "CC2": "C1_CC2", "D+": "C1_DP",
+            "D-": "C1_DM"})
+    j.NC("SBU1", "SBU2")
+
     # ------------------------------------------------------------------ power flags
-    for net in ("+24V_IN", "+24V_IO", "GND", "+3V3", "+5V_USB", "+24V_C2", "+24V_C3", "+24V_C4", "+24V_C5",
+    for net in ("+24V_IN", "+24V_IO", "GND", "+3V3", "+5V_USB", "+24V_C1", "C1_VO", "PPHV_C1", "+24V_C2", "+24V_C3", "+24V_C4", "+24V_C5",
                 "VBUS_A1", "VBUS_A2", "VBUS_A3", "VBUS_A4", "VBUS_A5"):
         d.part("power:PWR_FLAG", "#FLG", "PWR_FLAG", "", block="CTRL HARNESS").conn({"1": net})
 
     d.note("IO v0.1 - design notes (details and calculations: DESIGN.md)\n"
-           "- Input budget at 24 V: C1 6.3A + 3 x 2.9A + C5 1.4A + USB-A 2.7A + logic = ~19 A.\n"
+           "- Input budget at 24 V: C1 4.5A + 3 x 2.9A + C5 1.4A + USB-A 2.7A + logic = ~17.5 A.\n"
            "- Every port enable has a pull-down; expanders power up as inputs: all ports OFF after reset.\n"
            "- IO_NRST low (driven by CTRL) switches the 3.3 V logic off, which drops every enable.\n"
-           "- Port 1 USB-C is on the PD140 board; this board only feeds it 24 V (LM5069, Micro-Fit J2).")
+           "- Port 1 (100 W) is on this board: TPS16630 -> TPS55288 -> TPS25751D -> USB-C at the left end.\n"
+           "- Port 1 stays off until CTRL loads the TPS25751 configuration and sets the TPS55288 OE bit.")
     return d
 
 

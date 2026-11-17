@@ -23,7 +23,8 @@ This is a derivative of the HomeLab PDU and is released under the same licence, 
 2. **10" in two versions:** his original depth (230.5mm) with the HRP-300, and a deeper version
    (≈ 300mm) with the **HRP-450**. The 19" uses **2 × HRP-450**, which also needs ≈ 300mm depth (see
    `PART_ENVELOPES.md`).
-3. **USB-C mix:** 1 × 140W (PD 3.1 EPR, 28V 5A, needs buck-boost from 24V), 3 × 65W, 1 × 30W.
+3. **USB-C mix (19"):** 1 × 100W (PD 3.0, 20V 5A, buck-boost from 24V on the IO board), 3 × 65W, 1 × 30W.
+   *(Was 1 × 140W PD 3.1 EPR on a separate board; changed to 100W on 2026-11-17, see `INTERCONNECT.md`.)*
 4. **Chassis fans: Noctua NF-A4x20 (40 × 40 × 20) everywhere,** the fan in his original design. The PSUs keep their built-in fans at the front, as in his design.
 5. **Temperature sensors in every zone:** inlet, each PSU, electronics, exhaust, each battery
    compartment and each bank. They drive fan curves, alarms and a history in the UI.
@@ -130,7 +131,7 @@ Top view, front at the bottom of the page:
 
 | | Max |
 |---|---|
-| 5 × USB-C | 325W |
+| 5 × USB-C (100 + 3 × 65 + 30) | 325W |
 | 5 × USB-A | 60W |
 | 6 × barrel | 100W |
 | Charging | 65–100W |

@@ -3,7 +3,7 @@
 
 One sheet-metal chassis, one 2U front panel, an internal steel shelf:
   TOP    (electronics): 2 x HRP-450 on the outer edges (AC/fan end forward, his convention),
-         output / UPS / DC / 140 W PD boards in the middle (222 mm wide).
+         output / UPS / DC boards in the middle (222 mm wide).
   BOTTOM (battery):     one standard 19" bank (6S5P, 30 x 32700, 576 Wh) + BMS/bank board, fuse,
          breaker; chain-out (BAT OUT / BUS OUT) at the rear for expansion banks.
 Front: 3.5" IPS TFT (480x320) centred across both halves; PSU intake grilles and fans in symmetric
@@ -46,16 +46,16 @@ SCREEN_Y = 43.0                                          # Waveshare ESP32-S3-To
 FAN_COLS = (-PSU_AX, 90.0)                               # |X| of the fan / grille columns: 166.9, 90
 TOP_Y, BOT_Y = 64.0, 21.0                                # centre heights of top / bottom rows
 # board placements (INTERCONNECT.md, routed boards in UPS/PCB): PWR across the rear middle, CTRL standing behind
-# the RJ45, IO along the rear, DC and PD140 in the middle, BANK beside the pack, FRONT-L / FRONT-U behind the panel
+# the RJ45, IO along the rear (with the 100 W USB-C port 1 on its left end), DC in the middle, BANK beside the pack,
+# FRONT-L / FRONT-U behind the panel
 PWR_X0, PWR_Z0, PWR_ROT = -75.0, -92.0, 90               # 150 along X (PSU terminals at the left end), 54 along Z
 CTRL_XB, CTRL_Z0 = 89.5, Z_REAR + 3.0                    # component face x 89.5 (board 87.9..89.5), parts face +X,
                                                          # board upside down; RJ45 x 89.5..103; 11 mm cable channel
                                                          # to PSU B. Rear edge 3 mm inside the panel, like IO
 IO_XZ = (-105.0, -147.0, 86.0, -98.0)                    # x0, z0, x1, z1 (191 x 49, rear edge at z -147)
 DC_XZ = (-105.0, -22.0, -35.0, 52.0)                     # 70 x 74, harness edge to the rear (rot 180)
-PD140_XZ = (-25.0, -22.0, 40.0, 30.0)
 BANK_X0, BANK_Z0, BANK_ROT = 140.0, -105.0, 180          # 54 along X, 100 along Z, M4 terminals at the front end
-GROMMET19 = (-20.0, -36.0, 20.0, -24.0)                  # shelf grommet between PWR and the DC/PD140 boards
+GROMMET19 = (-20.0, -36.0, 20.0, -24.0)                  # shelf grommet between PWR and the DC board
 FRONTL_XR, FRONTU_X0 = -188.0, 193.0                     # FRONT-L spans x -218..-188, FRONT-U x 193..217
 REAR_TOP_GAPS = [(85.0, 92.0)]                           # notch in the rear panel's top return for the CTRL board
 
@@ -63,7 +63,6 @@ REAR_TOP_GAPS = [(85.0, 92.0)]                           # notch in the rear pan
 def mount_holes():
     """World (x, z) holes for board standoffs/brackets: shelf (top compartment) and floor (battery)."""
     shelf = B.pwr(PWR_X0, PWR_Z0, Y2, PWR_ROT)[1] + B.io(IO_XZ[0], IO_XZ[1], Y2)[1] + B.dc(DC_XZ[0], DC_XZ[1], Y2)[1]
-    shelf += B._corner_holes(*PD140_XZ)
     shelf += B.ctrl_standing(CTRL_XB, CTRL_Z0, Y2, facing=1)[1]
     floor = B.bank(BANK_X0, BANK_Z0, 0.0, BANK_ROT)[1]
     return {"shelf": shelf, "floor": floor}
@@ -161,7 +160,11 @@ def front_2u(screen="wvs4.3"):
 
 
 # rear port positions (X), top half centred on TOP_Y, bottom half on the bank chain heights
-USBC_X0, USBC_PITCH = -91.6, 17.3          # 5 x USB-C: 140 W | 65 | 65 | 65 | 30
+USBC_X0, USBC_PITCH = -91.6, 17.3          # 5 x USB-C: 100 W (receptacle on IO) | 65 | 65 | 65 | 30 (standing modules)
+USBC1_Y = Y2 + 6.6 + 1.63                  # port 1: HRO TYPE-C-31-M-12 on the IO top copper (50.1), centre 1.63 above
+USBC1_CUT = (10.0, 4.2, 1.8)               # w, h, corner r: plug shell 8.3 x 2.5 with clearance (face 5.2 mm behind)
+USBC_MOD_C = USBC_X0 + 2.5 * USBC_PITCH    # window for the four standing modules (ports 2..5)
+USBC_MOD_W = 86.6 - USBC_PITCH          # 69.2: the old 86.6 window minus the port-1 pitch
 USBA_COLS = (6.5, 23.0, 39.5)             # IO J4..J6 (XDUF-0426-081 stacks), board x 111.5 / 128 / 144.5
 USBA_Y = (Y2 + 6.6 + 3.5, Y2 + 6.6 + 11.9) # lower / upper port centres (53.6, 62.0): IO top copper + 3.5 / 11.9
 BARREL_X = (55.0, 67.0, 79.0)
@@ -175,7 +178,8 @@ def rear_2u():
     z0, z1 = Z_REAR - 3.0, Z_REAR
     p = box(-X_IN, -T_SHEET, z0, X_IN, Y_TOP + T_LID, z1)
     yc = TOP_Y
-    c = rounded_rect_z(USBC_X0 + 2 * USBC_PITCH, yc, 86.6, 23.2, 2.0, z0 - 1, z1 + 1)
+    c = rounded_rect_z(USBC_MOD_C, yc, USBC_MOD_W, 23.2, 2.0, z0 - 1, z1 + 1)                 # ports 2..5 (modules)
+    c += rounded_rect_z(USBC_X0, USBC1_Y, *USBC1_CUT, z0 - 1, z1 + 1)                           # port 1 (on IO)
     for x in USBA_COLS:                                   # upper ports: USB-A 1..3
         c += rounded_rect_z(x, USBA_Y[1], 14.2, 6.6, 0.6, z0 - 1, z1 + 1)
     for x in USBA_COLS[:2]:                               # lower ports: USB-A 4, 5 (stack 3's lower port unused)
@@ -193,8 +197,11 @@ def rear_2u():
     c += rounded_rect_z(170.0, 19.5, 30.0, 22.0, 1.5, z0 - 1, z1 + 1)
     # maximum ventilation: honeycomb everywhere else
     pc = USBC_X0 + 2 * USBC_PITCH
+    mw = USBC_MOD_W / 2
     keep = [
-        (pc - 43.3, yc - 11.6, pc + 43.3, yc + 11.6), (pc - 33, yc + 12.5, pc + 33, yc + 17.5),        # USB-C + label
+        (USBC_MOD_C - mw, yc - 11.6, USBC_MOD_C + mw, yc + 11.6), (pc - 33, yc + 12.5, pc + 33, yc + 17.5),  # USB-C + label
+        (USBC_X0 - USBC1_CUT[0] / 2 - 1.5, USBC1_Y - USBC1_CUT[1] / 2 - 1.5,
+         USBC_X0 + USBC1_CUT[0] / 2 + 1.5, yc - 11.6),                                               # port 1
         (USBA_COLS[0] - 7.1, USBA_Y[1] - 3.3, USBA_COLS[2] + 7.1, USBA_Y[1] + 3.3),                   # USB-A rows
         (USBA_COLS[0] - 7.1, USBA_Y[0] - 3.3, USBA_COLS[1] + 7.1, USBA_Y[0] + 3.3), (13, yc + 12.5, 33, yc + 17.5),
         (BARREL_X[0] - 6, BARREL_Y[0] - 6, BARREL_X[2] + 6, BARREL_Y[1] + 6), (62, BARREL_Y[0] + 6, 72, BARREL_Y[1] - 6),  # DC
@@ -210,7 +217,7 @@ def rear_2u():
     c += U.vent_fill(-X_IN + 5, X_IN - 5, -T_SHEET + 4, Y_TOP + T_LID - 4, keep, z0 - 1, z1 + 1)
     p -= c
     labs = U2.merge(*[text_rear(t, 2.4, x, y, z0, 0.5) for t, x, y in (
-        ("USB-C  140W | 65W | 65W | 65W | 30W", USBC_X0 + 2 * USBC_PITCH, yc + 15), ("USB-A", 23.0, yc + 15),
+        ("USB-C  100W | 65W | 65W | 65W | 30W", USBC_X0 + 2 * USBC_PITCH, yc + 15), ("USB-A", 23.0, yc + 15),
         ("DC", 67.0, sum(BARREL_Y) / 2), ("LAN", RJ45_X, RJ45_Y + 10.7), ("AC IN", IEC_X, yc + 20), ("POWER", ROCKER_X, yc + 15),
         ("BAT OUT", BAT_XT90_X, 39.8), ("BUS OUT", BAT_GX12_X, 39.8), ("BREAKER 40A", 170.0, 35.0))])
     return p, labs
@@ -251,13 +258,9 @@ def build(lid=True, screen="wvs4.3"):
     p.update(B.pwr(PWR_X0, PWR_Z0, Y2, PWR_ROT)[0])                                           # PWR (shared)
     p.update(B.ctrl_standing(CTRL_XB, CTRL_Z0, Y2, facing=1)[0])                              # CTRL behind the RJ45
     p.update(B.dc(DC_XZ[0], DC_XZ[1], Y2)[0])                                                 # DC board
-    p["pcb@pd140"] = box(-25, Y2 + 5, -22, 40, Y2 + 6.6, 30)                                         # 140 W PD (buck-boost)
-    p["comp_inductor@pd140"] = box(-15, Y2 + 6.6, -12, 2, Y2 + 16, 5)
-    p["comp_cap@pd140"] = U2.merge(*[Pos(12 + i * 11, Y2 + 6.6, 15) * Rot(-90, 0, 0) * Cylinder(5, 11, align=(Align.CENTER, Align.CENTER, Align.MIN))
-                                    for i in range(2)])
-    # output board along the rear: 5 USB-C (140/65/65/65/30), 5 USB-A; barrels + RJ45 on the panel
+    # output board along the rear: 5 USB-C (100 on IO, 65/65/65/30 standing modules), 5 USB-A; barrels + RJ45 on the panel
     p.update(B.io(IO_XZ[0], IO_XZ[1], Y2)[0])                                                 # IO (USB-A stacks on it)
-    for i in range(5):                                                   # USB-C modules, standing at the rear
+    for i in range(1, 5):                                                # USB-C modules 2..5, standing at the rear
         for k, v in D.xpm52c_module(USBC_X0 + i * USBC_PITCH, TOP_Y, -147.0).items():
             p[f"{k}@pd{i}"] = v
     jb, jn = U.barrel_jacks(BARREL_X, BARREL_Y, Z_REAR, Z_REAR - 3)

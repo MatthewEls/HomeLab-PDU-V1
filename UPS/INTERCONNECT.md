@@ -29,7 +29,7 @@ differs in how many of each block it fits.
 | UPS power | **One PWR board** (the 10" leaves PSU channel B unpopulated) |
 | Controller | **One CTRL board** |
 | Battery | **One BANK board** for the internal battery and every expansion bank, 6S2P or 6S5P; **one cell** (LiFePO4 32700) |
-| USB-C port | **One channel circuit:** TPS1663 eFuse + XPM52C module (on his board in the 10", on IO in the 19"). Only the 140W and 30W ports on the 19" differ, by the locked port mix |
+| USB-C port | **One channel circuit:** TPS1663 eFuse + XPM52C module (on his board in the 10", on IO in the 19"). Only the 100W and 30W ports on the 19" differ, by the locked port mix (the 100W port: the same TPS1663 eFuse feeding the DC board's TPS55288 AUX circuit + a TPS25751D PD controller, on IO) |
 | DC and port switching | TPS1663 for every port ≤ 6A; LM5069 + FET for every path above that |
 | Converters | One family per job: LMR33630 (12V and 5V logic), TPS55288 (AUX), LM5155 (53.5V) |
 | Sensors | 10k NTC (B3950) on JST-PH leads in every zone; INA228 for every power meter |
@@ -90,8 +90,7 @@ differs in how many of each block it fits.
 |---|---|---|---|---|---|
 | **PWR** | UPS power board | 19" + 10" | PSU OR-ing (2 × LM5050-1; 10" fits ch A only), BQ25822 charger / automatic backup, LM5069 switched-bus output + INA228, always-on bus tap, pushbutton controller (force-off), NTC ADC for the PSU sensors | **54 × 150** (routed), fits the 10" electronics column and the 19" middle bay | 4-layer, 2oz outer |
 | **CTRL** | Controller | 19" + 10" | ESP32-S3-WROOM-1, W5500 + RJ45 magjack, RS-485 (front display, smart PDU), CAN (bank bus), I²C mux (one channel per board), fan PWM/tach, NTC inputs, USB service, 3V3/5V bucks off the always-on bus | **39 × 110** (routed), standing on two right-angle brackets behind the rear RJ45 | 4-layer, 1oz |
-| **IO** | USB output board | 19" only | 3 × XPM52C 65W + 1 × 30W PD module + 140W port feed; one eFuse per USB-C port; 5V/12A buck + 5 × USB-A switches with charge detect; I²C expander + ADC for port control and current read-back | **191 × 49** (routed) along the rear; PD30 daughter board 43.8 × 20 | 4-layer, 2oz |
-| **PD140** | 140W PD 3.1 EPR port | 19" only | 24V → 28V/5A buck-boost + EPR PD controller | ⚠ v1: bought-in Coolgear CG-PD140UM PCBA *if its USB-C sits at a board edge*; else our own design | — |
+| **IO** | USB output board | 19" only | 3 × XPM52C 65W + 1 × 30W PD module + the 100W USB-C port on the board (TPS55288 + TPS25751D); one eFuse per USB-C port; 5V/12A buck + 5 × USB-A switches with charge detect; I²C expander + ADC for port control and current read-back | **191 × 49** (routed) along the rear; PD30 daughter board 43.8 × 20 | 4-layer, 2oz |
 | **DC** | DC barrel board | 19" only | 12V (LMR33630), 53.5V (LM5155), 2 × AUX (TPS55288), 6 × TPS1663 eFuses, I²C expander + ADC; jacks are panel-mount and wired | **70 × 74** (routed) | 4-layer, 2oz outer; **order 2oz inner** (inner power runs) |
 | **SPDU** | Smart PDU board v2 | 10" only | His outline and connector positions; 5 × eFuse, ESP32-S3-MINI-1, RS-485 (§0B of the README) | 90 × 130 (his outline, routed) | **4-layer**, 2oz outer (2 layers didn't route) |
 | **FRONT** | Front board | 19" + 10" (one design) | 2 buttons, 6 status LEDs (addressable, one data line), USB-C service port, inlet NTC, RS-485 transceiver + 5V buck (TPS54360B, 60V) for the display board. One display header carries 24V + RS-485 (4.3" board) or 5V + UART (2.8" board) | **FRONT-L 30 × 81** (4-layer) + **FRONT-U 24 × 20** (2-layer, on an L-bracket), routed, same in both sizes | see sizes |
@@ -99,8 +98,7 @@ differs in how many of each block it fits.
 | — | Waveshare ESP32-S3-Touch-LCD-4.3 | 19" | Front display, bought in; 7–36V input, RS-485 (⚠ the 4.3**B** variant has these on screw terminals; confirm the SKU) | 106.1 × 67.8 | — |
 | — | Waveshare ESP32-S3-Touch-LCD-2.8 | 10" | Front display, bought in; ST7789 240×320, UART on an SH1.0 12-pin header, 5V (⚠ confirm IPS, and V2 dimensions) | ⚠ | — |
 
-**New boards to design: 7** (PWR, CTRL, IO, DC, FRONT, BANK, SPDU), plus PD140 if the bought-in
-board doesn't fit.
+**New boards to design: 7** (PWR, CTRL, IO, DC, FRONT, BANK, SPDU).
 
 ---
 
@@ -125,8 +123,7 @@ flowchart LR
     BRK <--> NODE((BAT BUS node))
     NODE <--> BANK0[BANK board<br/>internal 6S5P]
     NODE <--> XT[XT90 BAT OUT<br/>expansion banks]
-    HS -- "BUS_SW 12AWG" --> IO[IO board<br/>USB-C x4 + USB-A x5]
-    IO -- "6.5A Micro-Fit" --> PD140[PD140<br/>140W port]
+    HS -- "BUS_SW 12AWG" --> IO[IO board<br/>USB-C x5 incl. 100W + USB-A x5]
     AON -- "5A Micro-Fit" --> DC[DC board<br/>6 barrel jacks]
     AON -- "24V on JST-GH" --> CTRL[CTRL]
     CTRL -- "24V on JST-GH" --> FRONT[FRONT + Waveshare]
@@ -137,7 +134,7 @@ flowchart LR
 Same as the 19", except:
 - one PSU (HRP-300 in the original depth, HRP-450 in the deep version) on PWR channel A;
 - `BUS_SW` goes to **his J1** on the smart PDU board (⚠ confirm J1's connector type on his board);
-- there is no IO, DC or PD140 board;
+- there is no IO or DC board;
 - the internal battery is a 6S2P bank.
 
 ### Currents and wire sizes *(est.)*
@@ -145,9 +142,8 @@ Same as the 19", except:
 | Path | 19" | 10" | Wire (silicone, ≤ 400mm) | Ends |
 |---|---|---|---|---|
 | PSU A/B → PWR | ≤ 18.8A each (HRP-450 rating) | ≤ 12.5A (HRP-300) / 18.8A (HRP-450) | 12 AWG | Ring M4 on PSU terminal → ring M4 on PWR |
-| BUS_SW → loads | ≈ 19A (USB-C 335W + USB-A 60W + losses) | ≈ 14A (5 × 65W) | 12 AWG (19") / 14 AWG (10") | Ring M4 → ring M4 (IO) / his J1 |
+| BUS_SW → loads | ≈ 17A (USB-C 295W + USB-A 60W + losses) | ≈ 14A (5 × 65W) | 12 AWG (19") / 14 AWG (10") | Ring M4 → ring M4 (IO) / his J1 |
 | Always-on → DC board | ≈ 5A (100W) | — | 2 × 18 AWG per pole | Micro-Fit 2 × 2 |
-| IO → PD140 | ≈ 6.5A | — | 2 × 18 AWG per pole | Micro-Fit 2 × 2 |
 | BAT BUS ↔ PWR | ≤ 32A on backup (see the backup cap below) | ≈ 21A | 10 AWG (19") / 12 AWG (10") | Ring M4 both ends, via the breaker |
 | Pack → BANK | same as above | same | 10 / 12 AWG | Ring M4, fuse at the pack |
 | Logic 24V (CTRL, FRONT, IO, DC logic) | < 0.5A | < 0.4A | 2 pins on the GH harness | JST-GH |
@@ -190,7 +186,6 @@ is within 1V of the pack. Settle this in the PWR/BANK schematics.
 | H8 | CTRL | DC | 1 24V_AON, 2–3 GND, 4 SDA, 5 SCL, 6 INT, 7 nRESET, 8 GND | JST-GH 8 |
 | H9 | CTRL | FRONT | 1 24V_FRONT, 2 GND, 3 USB D+, 4 USB D−, 5 GND, 6 RS-485 A, 7 RS-485 B, 8 GND, 9 BTN_SYS, 10 BTN_BAT, 11 LED_DATA, 12 NTC_INLET | JST-GH 12 (D+/D− twisted, GND beside them) |
 | H10 | FRONT | Waveshare 4.3" | 24V, GND, RS-485 A/B | ⚠ terminal/header type on the purchased SKU |
-| H11 | IO | PD140 | 24V ≈ 6.5A (eFused on IO), GND | Micro-Fit 2 × 2 |
 | H12 | DC | 6 barrel jacks | 6 × (+, −) | Micro-Fit 2 × 6 → solder on the jacks |
 | H13 | PWR BAT | Breaker → BAT BUS node | Battery ≤ 32A | Ring M4, 10 AWG, through the shelf grommet |
 | H14 | BAT BUS node | XT90 BAT OUT (rear) | Battery to the expansion banks | Ring M4 → XT90 solder cups, 10 AWG |
@@ -204,8 +199,8 @@ is within 1V of the pack. Settle this in the PWR/BANK schematics.
 | H22 | BANK | NTCs in the pack (3) | NTC | JST-PH 2 × 3 |
 | H23 | CTRL | NTC at the exhaust (rear) | NTC | JST-PH 2 |
 
-The 140W PD board, the 5V USB-A buck and the DC converters all hang off the 24V bus, so no other
-voltage rail crosses a harness.
+The 100W USB-C converter (on IO), the 5V USB-A buck and the DC converters all hang off the 24V bus, so no
+other voltage rail crosses a harness.
 
 ### 10" 2U (differences only)
 
@@ -213,7 +208,7 @@ voltage rail crosses a harness.
 |---|---|
 | H2b, H3b | not fitted (one PSU) |
 | H4 | PWR BUS_SW → **his J1** on SPDU, 14 AWG |
-| H5, H7, H8, H11, H12 | not fitted (no DC/IO/PD140) |
+| H5, H7, H8, H12 | not fitted (no DC/IO) |
 | H7' | CTRL → SPDU: RS-485 A/B, GND on a **JST-GH 4** at his CTRL-header position (1 A, 2 B, 3–4 GND) (SPDU powers its logic from its own 24V input) |
 | H9 | CTRL → FRONT: the same 12-pin harness |
 | H10 | FRONT → Waveshare 2.8": 5V, GND, UART TX/RX (FRONT's RS-485 transceiver bridges it) on its SH1.0 12-pin |
@@ -271,7 +266,7 @@ gives up three more GPIO, and the budget still fits.
 | Rear connector | 19" board | 10" board |
 |---|---|---|
 | C14 inlet (+ fuse) / rocker | mains harness H1 | H1 |
-| USB-C × 5 | IO (4) + PD140 (1), standing at the panel | his window, SPDU modules |
+| USB-C × 5 | IO: port 1 (100W) receptacle on the board's left end (own cut-out at x −91.6, y 51.7); ports 2–5 standing modules (one window) | his window, SPDU modules |
 | USB-A × 5 | IO | — |
 | Barrel × 6 | panel-mount, H12 to DC | — |
 | RJ45 LAN | CTRL (board edge) | CTRL |
@@ -311,9 +306,9 @@ checks every board hole lands on a plate and every part against every other part
   column, on top of the pack/BANK problem below. **Recommendation: make every 10" 300 mm deep.**
 
 **Earlier fit check (CAD, 2026-11-16):**
-- **19" 2U and 10" deep:** the shared boards are placed (PWR, CTRL, BANK, plus IO/DC/PD140 on the
-  19"). No board touches another board or any case part. All board standoff and bracket holes are
-  generated into the shelf and floor flat patterns.
+- **19" 2U and 10" deep:** the shared boards are placed (PWR, CTRL, BANK, plus IO/DC on the
+  19"; the PD140 board of that time is gone, see the decisions below). No board touches another board
+  or any case part. All board standoff and bracket holes are generated into the shelf and floor flat patterns.
 - **19" CTRL** stands on the shelf facing away from PSU B. That leaves a 10mm channel along the PSU
   for its 24V and mains cables. The RJ45 moves to x = 96.
 - **The shelf only has side flanges now.** Its front and rear flanges hit the battery breaker,
@@ -330,11 +325,11 @@ checks every board hole lands on a plate and every part against every other part
   The 230.5 mm "original" variant is dropped: it can't hold PWR + CTRL + the pack + BANK.
 - **USB-A:** keep the XDUF-0426 stacks and cap each port at 2.0 A in firmware.
 - **Rear high-power USB-C:** 100 W instead of 140 W. No PD140 board and no H11 harness; IO port 1 becomes
-  a 100 W channel (20 V / 5 A). The IO change is in progress; until it lands, PD140/H11 references below are stale.
+  a 100 W channel (20 V / 5 A): TPS1663 eFuse → TPS55288 (the DC AUX circuit) → TPS25751D → USB-C on IO's left end
+  (`PCB/io/DESIGN.md` §3.1).
 
 **Open (⚠):**
 - Mean Well CN100 mating connector.
 - The Waveshare 4.3" RS-485/power header.
 - His J1 connector type.
-- Whether the Coolgear 140W board's USB-C sits at an edge.
 - The BAT BUS pre-charge scheme.

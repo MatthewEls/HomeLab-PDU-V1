@@ -13,8 +13,8 @@ The IO board runs along the rear panel and carries every USB port of the 19" uni
 
 ```
 BUS_SW 24 V (H4, 12 AWG, ring lug) ─► M4 terminals J1/J2 (XFCN T44007) ─► 2 × SMCJ33A, 2 × 470 µF ─► +24V_IN
-  ├─ 5 mΩ shunt ─► LM5069-2 + CSD18532Q5B ─► +24V_PD140 ─► Micro-Fit 2×2 J2 (H11) ─► PD140 board (USB-C 1, 140 W)
-  │                 └─ INA228 (0x40) on the same shunt: port-1 current, power and voltage
+  ├─ TPS16630 (6.0 A) ─► +24V_C1 ─► TPS55288 buck-boost (0x74) ─► 10 mΩ ─► TPS25751D PPHV (20 V / 5 A) ─► USB-C 1 (100 W)
+  │                                    INA228 (0x40) on the 10 mΩ ┘   +5V_USB ─► TPS25751D PP5V (5 V / 3 A) ┘   (J7, on IO)
   ├─ TPS16630 (3.6 A) ─► pads ─► XPM52C module, USB-C 2 (65 W)
   ├─ TPS16630 (3.6 A) ─► pads ─► XPM52C module, USB-C 3 (65 W)
   ├─ TPS16630 (3.6 A) ─► pads ─► XPM52C module, USB-C 4 (65 W)
@@ -23,36 +23,39 @@ BUS_SW 24 V (H4, 12 AWG, ring lug) ─► M4 terminals J1/J2 (XFCN T44007) ─�
 
 +24V_IO (CTRL harness, always-on) ─► SMBJ33A ─► LMR16006X ─► +3V3 logic
   TCA9535 0x20 (enables) · TCA9535 0x21 (faults / power-good) · ADC128D818 0x1D (IMONs, NTCs, 5 V, 24 V) · INA228 0x40
+  TPS25751D 0x22 (PD controller, target port) · TPS55288 0x74 (port-1 converter)
 IO_NRST (CTRL) ─► 2 × 2N7002 ─► LMR16006 SHDN: a low on IO_NRST power-cycles the whole logic side
 ```
 
-**All ports default OFF.** Every enable (LM5069 UVLO, TPS16630 SHDN, LM5148 EN, TPS2557 EN) has a pull-down to
-GND. The TCA9535s power up with every pin as an input, so nothing is driven until the firmware writes the output
+**All ports default OFF.** Every enable (TPS16630 SHDN, LM5148 EN, TPS2557 EN) has a pull-down to
+GND. Port 1 has two more locks: the TPS55288 resets with OE = 0 (no output until CTRL sets it), and the TPS25751D
+boots in SafeMode and does nothing on the connector until CTRL loads its configuration. The TCA9535s power up with every pin as an input, so nothing is driven until the firmware writes the output
 registers. While the 3.3 V logic is off (IO_NRST low, or 24V_IO missing), the pull-downs hold every port off.
 
 ### Connector pin-outs
 
 | Ref | Connector | Pins |
 |---|---|---|
-| J1 | CTRL harness H7, JST-GH 8 (CJT A1257WV-S-8P, C225124), mates CTRL J3 | 1 +24V_IO · 2 GND · 3 GND · 4 SDA · 5 SCL · 6 IO_INT · 7 IO_NRST · 8 GND · MP GND |
-| J2 | PD140 feed H11, Molex Micro-Fit 3.0 43045-0412 2×2 vertical (C277721) | 1, 2 +24V_PD140 · 3, 4 GND (one row per pole) |
+| J6 | CTRL harness H7, JST-GH 8 (CJT A1257WV-S-8P, C225124), mates CTRL J3 | 1 +24V_IO · 2 GND · 3 GND · 4 SDA · 5 SCL · 6 IO_INT · 7 IO_NRST · 8 GND · MP GND |
 | J1 / J2 | BUS_SW in (H4): XFCN T44007 M4 PCB terminal, 60 A (C481455, same part and footprint as PWR) | J1 +24V_IN · J2 GND |
+| J7 | USB-C 1 (100 W): HRO TYPE-C-31-M-12, 16P, 20 V / 5 A (C165948, the PD30 card's receptacle), at the rear edge, board x 13.4 | VBUS (A4/B9 + A9/B4) = VBUS_C1 · CC1/CC2 → TPS25751D · D+/D− → TPS25751D GPIO4/5 (BC1.2) · SBU NC · shell GND |
 | TP pairs | 65 W / 30 W module input: two Ø1.0 mm PTH pads, 2.0 mm square, 8.7 mm apart | VIN = +24V_Cx · GND |
-| J4..J6 | USB-A dual-stacked right angle, Lian Xin XDUF-0426-081 (C18202150) | upper port (pads 5–8) = USB-A 1/2/3; lower port (pads 1–4) = USB-A 4/5 on stacks 1/2, unused on stack 3; shell → GND |
+| J3..J5 | USB-A dual-stacked right angle, Lian Xin XDUF-0426-081 (C18202150) | upper port (pads 5–8) = USB-A 1/2/3; lower port (pads 1–4) = USB-A 4/5 on stacks 1/2, unused on stack 3; shell → GND |
 
 Every logic line that leaves the board has a 100 Ω series resistor (SDA, SCL, IO_INT, IO_NRST). The I²C pull-ups
 sit on CTRL. A 2.2 kΩ pair on the IO side is fitted but marked DNP. IO_INT is open-drain and wired-OR from both TCA9535
-`INT` pins and the INA228 `ALERT`. CTRL pulls it up with 10 kΩ.
+`INT` pins, the INA228 `ALERT` and the TPS25751D `I2Ct_IRQ`. CTRL pulls it up with 10 kΩ.
 
 I²C addresses on the IO segment (CTRL mux channel): TCA9535 **0x20** (enables), TCA9535 **0x21** (A0 high, faults),
-ADC128D818 **0x1D** (A1 = A0 = low), INA228 **0x40**. None of them clash.
+ADC128D818 **0x1D** (A1 = A0 = low), INA228 **0x40**, TPS25751D **0x22** (ADCIN straps, §3.1), TPS55288 **0x74**
+(MODE 6.19 kΩ). None of them clash.
 
 ### Expander map
 
 | U (0x20) outputs | | U (0x21) inputs | |
 |---|---|---|---|
-| P00 | EN_C1: port-1 feed (LM5069 UVLO) | P00..P03 | FLT_C2..C5 (TPS16630 FLT, active low) |
-| P01..P04 | EN_C2..C5 (TPS16630 SHDN) | P04 | PGD_C1 (LM5069 power good) |
+| P00 | EN_C1: port-1 eFuse (TPS16630 SHDN) | P00..P03 | FLT_C2..C5 (TPS16630 FLT, active low) |
+| P01..P04 | EN_C2..C5 (TPS16630 SHDN) | P04 | FLT_C1 (port-1 TPS16630 FLT, active low) |
 | P05 | EN_5V (LM5148 EN) | P05 | PG_5V (LM5148 PG) |
 | P10..P14 | EN_A1..A5 (TPS2557 EN) | P10..P14 | FLT_A1..A5 (TPS2557 FAULT, active low) |
 | P06, P07, P15..P17 | spare (NC) | P06, P07, P15..P17 | spare (NC) |
@@ -77,59 +80,213 @@ Input currents at 24 V nominal, with the module efficiencies in brackets:
 
 | Port | Output | Input power | Input current | Protection / limit | Hot parts on IO |
 |---|---|---|---|---|---|
-| C1 (PD140) | 140 W | 150 W (93 %) | 6.3 A | LM5069: 9.7 A min / 11 A typ / 12.3 A max; PLIM 35 W | Shunt 0.20 W, FET 6.3² × 3.3 mΩ (hot) = 0.13 W |
+| C1 (on IO) | 100 W | 103.5 W (96.6 %, §3.1) | 4.3 A (5.05 A at 20.5 V) | TPS16630 6.0 A (5.58–6.42 A); TPS55288 output limit 5.5 A | ≈ 3.5 W: TPS55288 stage 2.3 W, eFuse 0.56 W, PPHV switch 0.4 W, shunt 0.25 W |
 | C2..C4 (XPM52C) | 3 × 65 W | 3 × 70 W (93 %) | 3 × 2.9 A | TPS16630 3.61 A (3.36–3.86 A) | eFuse 2.9² × 31 mΩ = 0.26 W (0.45 W at 53 mΩ max) each |
 | C5 (PD30) | 30 W | 32.6 W (92 %) | 1.36 A | TPS16630 1.98 A (1.84–2.12 A) | eFuse 0.06 W |
 | USB-A 1..5 | 5 × 12 W = 60 W | 63 W (95 %) | 2.6 A | TPS2557 2.65 A min per port; buck 16.3 A pk min | Buck ≈ 3.1 W (below); TPS2557 2.4² × 22 mΩ = 0.13 W each |
 | Logic | < 0.2 W | | 0.01 A | 0.5 A polyfuse on CTRL | |
-| **Total** | **≈ 425 W** | **≈ 455 W** | **≈ 19.1 A** | PWR LM5069 upstream | |
+| **Total** | **≈ 385 W** | **≈ 409 W** | **≈ 17.1 A** | PWR LM5069 upstream | |
 
-This matches the ≈ 19 A for BUS_SW in INTERCONNECT.md. At the lowest bus voltage on battery (≈ 22 V) each 65 W port
+INTERCONNECT.md carries the same ≈ 17 A for BUS_SW. At the lowest bus voltage on battery (≈ 22 V) each 65 W port
 draws 3.2 A, still under the 3.36 A minimum trip.
 
-**Heat in the board area:** IO's own parts ≈ 5 W, plus the modules standing on it: 3 × XPM52C ≈ 3 × 4.9 W and
-PD30 ≈ 2.5 W. That is ≈ 22 W in the rear strip, cooled by the two top chassis fans. The firmware derates or sheds
+**Heat in the board area:** IO's own parts ≈ 8.5 W (≈ 3.5 W of it in port 1's strip, x 0–28), plus the modules standing on it: 3 × XPM52C ≈ 3 × 4.9 W and
+PD30 ≈ 2.5 W. That is ≈ 25 W in the rear strip, cooled by the two top chassis fans. The firmware derates or sheds
 ports on NTC_PORTS and NTC_BUCK (suggested: warn at 70 °C, shed USB-A first then 65 W ports at 85 °C).
 
 **USB-A sum limit:** five ports at the typical 3.0 A limit (15 A) exceed the 12 A design load. The buck's
 cycle-by-cycle limit (16.3 A peak minimum) protects it. The firmware watches V5_SENSE and the port faults, and the
 2.4 A rating per port is what is advertised (TPS2514A Apple 2.4 A signature).
 
-**Copper:** the 19 A path runs H1 → TVS/bulk → the four eFuses, the LM5069 shunt and the buck. Use 2 oz outer layers,
+**Copper:** the 17 A path runs J1 → TVS/bulk → the five eFuses and the buck. Use 2 oz outer layers,
 ≥ 8 mm pours on both outer layers plus one inner plane for +24V_IN, and a solid GND inner plane. The rear-to-front
 current flows along the board, so put H1/H2 near the middle of the long edge facing PWR, not at an end.
 
 ## 3. Calculations
 
-### 3.1 Port 1 feed: LM5069-2 (TI SNVS452G, §9.2.1.2)
+### 3.1 Port 1: the 100 W USB-C port (on IO)
 
-- **Sense resistor (eq. 1):** maximum load 150 W / 22 V = 6.8 A. VCL min is 48.5 mV, so RS ≤ 48.5 mV / 8 A = 6 mΩ.
-  The 6 mΩ LR2512 has no stock, so RS = **5 mΩ** (LR2512-22R005F4, C108931, 2 W). ILIM = 9.7 / 11.0 / 12.3 A
-  (min/typ/max). The Micro-Fit is 2 pins per pole at 5 A per pin by the kit rule = 10 A continuous, and the fault
-  current only flows for the fault timer, then at a 0.5 % retry duty cycle.
-- **Power limit (eq. 8–10):** PLIM,min = 5 mV × 26 V / 5 mΩ = 26 W. Chosen PLIM = 35 W:
-  RPWR = 1.30×10⁵ × RS × (PLIM − 1.18 mV × VDS / RS) = 1.30×10⁵ × 0.005 × (35 − 1.18×10⁻³ × 26 / 0.005) = 18.8 kΩ, so **18.7 kΩ**.
-- **Fault timer (eq. 11 + timer formula):** assuming ≤ 1000 µF on the PD140 input,
-  tstart = C/2 × (V²/PLIM + PLIM/ILIM²) = 0.5 mF × (676/35 + 35/121) = 9.8 ms. To be sure the timer outlasts the start-up
-  at the worst-case 120 µA / 3.76 V: CTIMER ≥ 9.8 ms × 120 µA / 3.76 V = 313 nF, so **470 nF** (typ 22 ms, min 14.7 ms).
-- **FET:** CSD18532Q5B (60 V, 2.5 mΩ, TI, 5 × 6 SON). Worst stress is the power limit, 35 W for ≤ 22 ms (start-up
-  or start into a short). This is expected to be inside the SOA of a 5 × 6 mm 60 V FET, but **I have not checked it
-  against the CSD18532Q5B SOA curve: do that before layout**. Steady state ≈ 0.15 W.
-- **OVLO:** 2.5 V × (110 k + 10 k) / 10 k = **30.0 V** off, back on at 30 − 21 µA × 110 k = 27.7 V.
-- **UVLO = enable:** EN_C1 (3.3 V) → 4.7 kΩ → UVLO, 100 kΩ to GND. On: 3.3 × 100/104.7 − 21 µA × 4.49 kΩ = 3.06 V,
-  above the 2.5 V threshold. Off / unpowered: 0 V.
-- GATE has a 10 Ω series resistor. An SS56 Schottky from OUT to GND clamps the inductive kick of the harness when
-  the FET opens on a short (SNVS452G §9.1). VIN has a 100 nF bypass.
-- **INA228** shares the 5 mΩ shunt: 11 A × 5 mΩ = 55 mV is inside the ±163.84 mV range (ADCRANGE = 0).
-  - Vbus reads the 24 V input bus, changed for layout: the INA228 sits under the +24 V pour.
-  - Port-1 power = I × Vbus. The FET drop (< 30 mV) is negligible.
+**Decision (2026-11-17):** port 1 drops from 140 W to 100 W (20 V / 5 A, USB PD 3.0). The PD140 board, its
+LM5069 feed on IO and the H11 Micro-Fit harness are gone. The port is built on IO's left end, in the strip that was
+kept clear for the 140 W extension (board x 0–28).
+
+**Why this circuit (one parts kit first):**
+
+- **No module does it.** The XPM52C is a 65 W single-chip buck (QFN16); there is no 100 W member of that family.
+  The 100 W modules that take 24 V (SW3518-based XY-PDS100, 54 × 46 × 20 mm; Coolgear CG-PDC100W) are
+  buck-only and have no documented outline that fits the 17.3 mm standing-module pitch. A buck cannot hold 20 V /
+  5 A through the ≈ 20.5 V bus dip at every mains failure (`PCB/pwr/DESIGN.md`), and the eFuse lets the bus go to
+  17.9 V.
+- **No single chip does it either** (offline JLC database): Injoinic IP6518 is 45 W, IP6520T 30 W; TI's
+  TPS25762-Q1 (PD + integrated buck-boost) stops at 65 W and 18 V input.
+- **So: kit parts + one PD controller.** The converter is the DC board's AUX channel, unchanged: **TPS55288**
+  buck-boost (TI: "capable of delivering 100 W", USB PD/PPS), two BSC093N04LSG, 6.8 µH MWSA1004S, 10 mΩ shunt,
+  same compensation. The eFuse is the kit **TPS16630**, as on every other USB-C port. **INA228** meters the port.
+  The only new parts are the **TPS25751D** PD controller (integrated 5 V / 3 A source path and 20 V / 5 A PPHV
+  path, USB-IF PD3.1-certified silicon) and its **TVS2200** VBUS clamp. The receptacle is the PD30 card's.
+
+```
++24V_IN ─ TPS16630 (3 kΩ: 6.0 A) ─ +24V_C1 ─ TPS55288 ─ C1_VO ─ 10 mΩ ─ PPHV_C1 ─ TPS25751D PPHV ─┐
+                                    EN/UVLO 13.5 V     ext. FB ◄─ GPIO0/1/2 (source-PDO events)  ├─ VBUS_C1 ─ J7 USB-C
+                                                         INA228 on the 10 mΩ ┘   +5V_USB ─ PP5V ─┘   (TVS2200, CC 330 pF)
+```
+
+**eFuse (TPS16630, SLVSET9G):**
+
+- **Input current:** 100 W / 96.6 % (losses below) = 103.5 W. That is 4.31 A at 24 V, 4.70 A at 22 V and
+  **5.05 A at the 20.5 V switch-over dip**.
+- **Current limit:** RILIM = **3 kΩ**, the datasheet's own test point: I(OL) = **5.58 / 6.0 / 6.42 A**
+  (min/typ/max, Electrical Characteristics). That is ≥ 10 % above the worst-case 5.05 A and 29 % above the 24 V
+  load. 6 A is the top of the TPS1663 range, and 5 A plus that margin fits inside it, so the kit rule (TPS1663 for
+  ≤ 6 A) holds and the LM5069 channel is not needed.
+  - Below ≈ 18.5 V a full 100 W load would reach the limit, and the eFuse would hold the current there. The bus
+    only sits that low after a failed switch-over, when the port's own 17.9 V UVLO is about to drop it anyway.
+  - Fast trip is 2 × I(OL) = 12 A, short-circuit 45 A.
+- **UVLO / OVP:** the shared divider (§3.2): on at 17.9 V, off above 29.8 V. That keeps the TPS55288 VIN
+  (36 V operating, 40 V abs. max) safe.
+- **Inrush:** 22 nF on dVdT → 25 × 2 µA / 22 nF = 2.27 V/ms. Into the ≈ 21 µF effective Cin that is 48 mA.
+- **Loss:** 4.31² × 30.4 mΩ = 0.56 W (1.0 W at 53 mΩ max).
+- MODE open = latch-off, FLT → TCA9535 0x21 P04. IMON is left open (datasheet: "if unused, leave it floating"),
+  because the ADC has no spare input and the INA228 measures the port anyway.
+
+**Converter (TPS55288, SLVSF01B): the DC AUX circuit (`PCB/dc/DESIGN.md` §6), with these changes:**
+
+| Item | DC AUX | IO port 1 | Why |
+|---|---|---|---|
+| EN/UVLO | DC_NRST | 100 kΩ / 10 kΩ from +24V_C1: 1.23 V × 11 = **13.5 V** on; 2.36 V at 26 V (EN abs. max 20 V) | Runs whenever the port eFuse is on; the registers reset (OE = 0) every time it is switched off |
+| Feedback | internal (INTFB = 0.0564) | **external divider** (VOUT_FS FB = 1, REF = 03C0h = 1.129 V) | The voltage follows the PD contract in hardware (below) |
+| Input range | 15.9–29.3 V | 17.9–29.8 V (eFuse UVLO/OVP) | Buck ripple is smaller here |
+| I2C / MODE | 0x74 / 0x75 | 0x74, MODE 6.19 kΩ (internal VCC, PFM) | No clash on the IO segment |
+
+Same values: FSW 49.9 kΩ (400 kHz, eq. 3), ILIM 41.2 kΩ (8.0 A average, eq. 5), COMP 14.3 kΩ / 6.8 nF (10 pF DNP),
+CDC 100 kΩ, VCC 10 µF, BOOT 2 × 100 nF, Cin 4 × 10 µF/50 V 1210 + 100 nF, Cout 4 × 22 µF/35 V 1210 + 100 nF,
+10 mΩ shunt (25121WF100MT4E).
+
+- **Inductor (6.8 µH, Isat 12 A, 8.5 A heat):**
+  - Buck ripple ΔI = (VIN − VOUT) × VOUT / (L × f × VIN). The worst case at 26 V in is VOUT = 13 V: 13 × 13 /
+    (6.8 µ × 400 k × 26) = **2.39 A**. At 20 V out it is 1.70 A.
+  - Boost corner 17.9 V → 20 V / 5 A: IL = 20 × 5 / (17.9 × 0.95) = 5.88 A, ripple 17.9 × 0.105 / (6.8 µ × 400 k) =
+    0.69 A, peak 6.2 A. That is under ILIM (8.0 A) and Isat (12 A). At 24 V the inductor carries 5 A + 0.85 A.
+- **Compensation re-check (eq. 19–26):**
+  - Boost corner 17.9 → 20 V, 5 A: D = 0.105, RLOAD = 4 Ω, f_RHPZ = 4 × 0.895² / (2π × 6.8 µH) = 75 kHz. With
+    ratio 0.0564 at 20 V and ≈ 40–60 µF effective Cout, fc ≈ 7–11 kHz, under f_RHPZ / 5 = 15 kHz and fsw / 10.
+  - The external divider raises the feedback ratio at low voltage (1.129 / VOUT). In buck mode,
+    fc = ratio × G_EA × RC / (2π × R_SENSE × COUT):
+    - 9 V: 0.125 × 190 µ × 14.3 k / (2π × 0.055 × 80 µF) = **12 kHz**;
+    - 5 V: 0.226 × … / (2π × 0.055 × 120 µF) = **15 kHz**.
+    - Both are well under fsw / 10 = 40 kHz, because the ceramics derate less at low voltage.
+  - CC zero 1 / (2π × 14.3 k × 6.8 nF) = 1.6 kHz.
+  - Verify with a load step at 5 / 9 / 20 V on the first board.
+- **Output voltage (eq. 6, VOUT = VREF × (1 + RUP / RBT), RUP = 100 kΩ as TI recommends):**
+
+  | Contract | GPIO (TPS25751D) | RBT | VOUT |
+  |---|---|---|---|
+  | none / 5 V (PP5V path) | — | 29.4 k | 4.97 V |
+  | 9 V / 3 A | GPIO0 → Q (2N7002K) adds 28 k | 29.4 ‖ 28 = 14.34 k | 9.00 V |
+  | 15 V / 3 A | GPIO1 adds 11.3 k | 8.16 k | 14.96 V |
+  | 20 V / 5 A | GPIO2 adds 7.5 k | 5.98 k | 20.02 V |
+
+  - Each GPIO has a 100 kΩ pull-down: the pins are Hi-Z at reset, so the converter idles at 5 V.
+  - The 2N7002K's few-Ω Rds(on) at 3.3 V gate drive is < 0.1 % of 7.5 kΩ.
+  - Only one source-PDO GPIO is high at a time. If two were, 9 V + 20 V gives RBT 5.0 k → 23.7 V. The TPS55288
+    output OVP (23.5 V) and the PPHV rating (28 V abs. max) cover that.
+- **Cable/shunt drop:** CDC 100 kΩ. The FB sink current scales as 7.5 µA × (20 kΩ / RCDC) at 50 mV sense
+  (datasheet table) = 1.5 µA at 5 A, × RUP 100 kΩ = **+0.15 V at 5 A**. That covers the shunt (50 mV) plus the
+  PPHV switch (5 A × 16 mΩ = 80 mV).
+- **Output current limit:** IOUT_LIMIT = 55 mV / 10 mΩ = **5.5 A** (register 02h = 0xEE). The TPS25751D also
+  limits PPHV, and the eFuse limits the input.
+
+**PD controller (TPS25751D, SLVSH93A), wired as the example schematic (Fig. 9-26):**
+
+- **Source PDOs** (configuration bundle, TI Application Customization Tool):
+  - 5 V / 3 A from PP5V;
+  - 9 V / 3 A, 15 V / 3 A and 20 V / 5 A from PPHV.
+
+  That is the USB PD Power Rules set for a 100 W source. The "Source PDO contract" GPIO events for PDOs 2, 3 and 4
+  drive GPIO0, GPIO1 and GPIO2 (the TRM's GPIO event table; E2E notes they are meant for enabling an external DC/DC).
+- **Strapping (§8.4.1, Tables 8-2, 8-5, 8-6):**
+  - ADCIN1 = 41.2 k / (10 k + 41.2 k) = 0.805 → decoded 6 (0.7065–0.906).
+  - ADCIN2 = GND → decoded 0.
+  - (6, 0) = **SafeMode**, I2C address index #3 = **0x22**. SafeMode never enables a sink path and leaves PD off
+    until a configuration is loaded.
+- **No EEPROM.** On every IO power-up CTRL loads the configuration bundle over the I2C target port, as the
+  datasheet allows when no EEPROM answers at 0x50.
+  - I2Cc_SDA / SCL / IRQ are pulled up to LDO_3V3 with 10 kΩ (the IRQ pin must not be grounded).
+  - A 36 kB+ EEPROM (24C512 at 0x50) can be added later if a self-booting port is wanted.
+- **Capacitors (Recommended Capacitance table):**
+  - VIN_3V3: 10 µF (5–10 µF).
+  - LDO_3V3: 10 µF (5–25 µF).
+  - LDO_1V5: 10 µF (4.5–12 µF).
+  - VBUS: 4.7 µF/35 V + 2 × 10 nF (1–10 µF).
+  - PP5V: **150 µF polymer + 10 µF** at the pin (≥ 120 µF cSrcBulkShared, ≥ 10 µF at PP5V).
+  - PPHV: 2 × 22 µF/35 V + 100 nF (as Fig. 9-26), plus the converter's 4 × 22 µF before the shunt.
+  - CC1/CC2: 330 pF (200–480 pF including the connector).
+- **VBUS TVS:** TVS2200 (22 V standoff). Note (4) of the abs. max table asks for a breakdown between the 22 V
+  recommended maximum and the 28 V absolute maximum.
+- **Other pins:**
+  - Unused GPIO3/6/7/11 go to GND (pin table).
+  - GPIO4/5 go to the receptacle D+/D− for BC1.2 (DCP advertisement for legacy phones).
+  - The DRAIN pins (15, 30) and DRAIN pad (40) only connect to their own copper (heat from the PPHV FET).
+- **PPHV loss:** 5² × 16 mΩ = 0.4 W.
+- **PP5V supply:** the PP5V supply is +5V_USB (the LM5148 buck), on a 2 mm B.Cu run from the USB-A +5 V band.
+  - That run is 80 mm long, 0.14 mm² at 2 oz: 9.8 mΩ, so 30 mV and 0.09 W at 3 A.
+  - A 5 V contract adds up to 3 A to the buck. With the USB-A ports capped at 2.0 A in firmware (decision
+    2026-11-17), the worst case is 5 × 2.0 + 3 = 13 A. That is inside the buck's 16.3 A minimum peak limit and the
+    22 A inductor, 1 A above the 12 A design point. The firmware counts it in the 5 V budget.
+
+**Metering:** INA228 (0x40) across the 10 mΩ shunt: 5 A × 10 mΩ = 50 mV, inside ±163.84 mV (ADCRANGE 0). Vbus is
+PPHV_C1, the port voltage before the PPHV switch.
+
+**Losses at 20 V / 5 A from 24 V:**
+
+- HS conduction 25 × 9.3 mΩ × 1.3 × 0.83 = 0.25 W
+- HS switching 0.5 × 24 × 5 × 40 ns × 400 kHz = 0.96 W
+- LS 0.05 W
+- Boost-leg high side, on in buck mode: 25 × 7.6 mΩ = 0.19 W
+- Inductor 0.63 W DCR + ≈ 0.2 W core
+- Shunt 0.25 W
+- PPHV 0.4 W
+- eFuse 0.56 W
+
+Total ≈ **3.5 W**, so 96.6 % from the bus to the receptacle.
+
+**Firmware bring-up sequence (CTRL, IO I2C channel):**
+
+1. Set EN_C1. The eFuse ramps +24V_C1 and the TPS55288 wakes with OE = 0.
+2. Configure the TPS55288 (0x74):
+   1. REF: write 00h = 0xC0, then 01h = 0x03 (1.129 V).
+   2. VOUT_FS (04h) = 0x83 (external FB).
+   3. IOUT_LIMIT (02h) = 0xEE (5.5 A).
+   4. OE = 1 in register 06h, with the OCP_MASK order from §7.3.14.
+   PPHV now idles at 4.97 V.
+3. Load the TPS25751D bundle at 0x22.
+4. To switch the port off: clear EN_C1. The converter resets, and the TPS25751D sees no PPHV. IO_NRST resets
+   everything.
+
+**BOM (port 1), offline JLC database 2026-11:**
+
+| Part | LCSC | Stock |
+|---|---|---|
+| TPS25751DREFR | C30169739 | 5762 |
+| TPS55288RPMR (kit, as DC) | C9900282637 | **0** (global-sourced) |
+| TPS16630PWPR (kit) | C1849461 | 977 (now 5 per IO) |
+| BSC093N04LSG ×2 (kit, as DC) | C148252 | 4948 |
+| MWSA1004S-6R8MT (kit, as DC) | C408485 | 2477 |
+| 25121WF100MT4E 10 mΩ (kit, as DC) | C127692 | 73377 |
+| INA228AIDGSR (kit) | C32710522 | **0** (global-sourced) |
+| TVS2200DRVR | C523793 | 1319 |
+| TYPE-C-31-M-12 (as PD30) | C165948 | 367975 |
+| 2N7002K ×3 (kit) | C22379475 | 1.6 M |
+| EEFCX0J151XR 150 µF (as USB-A) | C542158 | 7171 |
+| 22 µF/35 V 1210 ×6 | C778721 | 188849 |
+| 10 µF/50 V 1210 ×4 | C337485 | 216080 |
 
 ### 3.2 USB-C eFuses: TPS16630 (TI SLVSET9G)
 
 - **Current limit (Electrical Characteristics: 30 k → 0.6 A, 9 k → 2 A, 3 k → 6 A, i.e. I = 18 / RILIM[kΩ]):**
   65 W ports **4.99 kΩ → 3.61 A** (±7 % → 3.36–3.86 A); 30 W port **9.09 kΩ → 1.98 A**.
 - **UVLO / OVP (§9, eq. 11–12)**, one divider shared by all four eFuses, since UVLO and OVP leak ≤ 150 nA:
-  Rt 232 k, Rm 6.65 k, Rb 10 k. UVLO on = 1.2 V × 248.65 / 16.65 = **17.9 V**. OVP = 1.2 V × 248.65 / 10 = **29.8 V**.
+  Rt 232 k, Rm 6.65 k, Rb 10 k (now five eFuses including port 1: 5 × 150 nA = 0.75 µA, < 0.1 % of the divider current). UVLO on = 1.2 V × 248.65 / 16.65 = **17.9 V**. OVP = 1.2 V × 248.65 / 10 = **29.8 V**.
   This protects the XPM52C (chip rated 31 V) and the IP6520T (32.5 V OVP) from an overvoltage on the bus.
 - **Inrush (eq. 1–2):** dV/dt = GAIN(dVdT) × I(dVdT) / C = 25 × 2 µA / 22 nF = 2.27 V/ms, so 24 V in 10.6 ms.
   Into ≈ 150 µF (module 100 µF + 10 µF here + margin): Iinrush = 150 µF × 2.27 V/ms = 0.34 A.
@@ -212,7 +369,8 @@ switched 5 × 150 µF behind the port switches lowers the crossover again. Measu
     from 24 V, under the 20 V Vgs limit). That pulls the LMR16006 SHDN low. The 3.3 V rail collapses, both
     expanders reset, and every enable falls to its pull-down.
 - **TVS:** SMBJ33A on +24V_IO (kit part, as on CTRL). 2 × SMCJ33A on BUS_SW (1.5 kW each). Every part on these nets
-  is rated ≥ 40 V: TPS16630 60 V, LM5069 80 V, LM5148 80 V, CSD185xx 60 V, INA228 85 V.
+  is rated ≥ 40 V: TPS16630 60 V, LM5148 80 V, CSD185xx 60 V, INA228 85 V; the TPS55288 (40 V abs. max) sits behind
+  the port-1 eFuse's 29.8 V OVP, as on DC.
 - **NTC:** 10 k B3950 0603 (SDNT1608X103F3950FTF), one at the buck (hottest spot) and one at the eFuses / modules.
 
 ## 4. How the XPM52C modules attach (from his board)
@@ -247,7 +405,7 @@ Rear port positions used (CAD `ups_cad_2u_chassis.py`), in board coordinates u =
 
 | Port | X (world) | u on IO | What stands there |
 |---|---|---|---|
-| USB-C 1 (140 W) | −91.6 | 13.4 | **not on IO**: the PD140 board's USB-C (see risks) |
+| USB-C 1 (100 W) | −91.6 | 13.4 | J7, horizontal USB-C receptacle on IO (centre 1.63 mm above the copper, world y 51.7), own panel cut-out |
 | USB-C 2 / 3 / 4 | −74.3 / −57.0 / −39.7 | 30.7 / 48.0 / 65.3 | XPM52C |
 | USB-C 5 (30 W) | −22.4 | 82.6 | PD30 card |
 | USB-A stacks 1 / 2 / 3, upper ports 1 / 2 / 3 | 6.5 / 23.0 / 39.5 (proposed; y ≈ 62.0) | 111.5 / 128 / 144.5 | J4 / J5 / J6 |
@@ -257,11 +415,11 @@ Rear port positions used (CAD `ups_cad_2u_chassis.py`), in board coordinates u =
 
 | Function | Part | LCSC | Stock | Note |
 |---|---|---|---|---|
-| Port-1 hot-swap | LM5069MM-2/NOPB | C111822 | 6421 | auto-retry version |
-| Port-1 FET, buck LS FET | CSD18532Q5B | C882766 | 1858 | 60 V 2.5 mΩ (×2) |
+| Port 1 (100 W) | TPS25751D, TPS55288, … | §3.1 | | see the table in §3.1 |
+| Buck LS FET | CSD18532Q5B | C882766 | 1858 | 60 V 2.5 mΩ |
 | Buck HS FET | CSD18534Q5A | C115943 | 13328 | 60 V |
 | Port-1 meter | INA228AIDGSR | C32710522 (Q1) | **0** | kit part, global-sourced |
-| eFuse ×4 | TPS16630PWPR | C1849461 | 977 | HTSSOP-20 |
+| eFuse ×5 | TPS16630PWPR | C1849461 | 977 | HTSSOP-20 |
 | 5 V controller | LM5148RGYR | C7470701 | 1675 | |
 | 5 V inductor | TMPC1265HP-2R2MG-D | C357271 | 504 | 2.2 µH 22 A |
 | Shunts | LR2512-22R005F4 / LR2512-22R003F4 | C108931 / C154669 | 26509 / 3831 | 5 mΩ / 3 mΩ 2 W |
@@ -275,7 +433,6 @@ Rear port positions used (CAD `ups_cad_2u_chassis.py`), in board coordinates u =
 | Port caps | EEFCX0J151XR 150 µF/6.3 V ×5 | C542158 | 7171 | |
 | USB-A ×5 (3 stacks) | Lian Xin XDUF-0426-081 | C18202150 | 4123 | listed 3 A, drawing says 1.5 A/contact (risks) |
 | M4 terminals ×2 | XFCN T44007 | C481455 | — | as on PWR |
-| PD140 conn. | Molex 43045-0412 | C277721 | 10072 | |
 | CTRL conn. | CJT A1257WV-S-8P | C225124 | — | kit |
 | NTC ×2 | SDNT1608X103F3950FTF | C279936 | 126235 | |
 | PD30 card | IP6520T_30W_PPS | C20606461 | 4498 | + TMPC1265HP-220 C305224, TYPE-C-31-M-12 C165948 |
@@ -288,7 +445,7 @@ The passives are picked automatically (JLC basic first) and cached in `passives.
 - **TPS2553 → TPS2557:** 2.4 A per port is beyond the TPS2553 (1.5 A max).
 - **ADS7138 → ADC128D818:** the ADS7138 has no JLC stock. The ADC128D818 is TI, 8 channels, 12 bit, I²C, with an
   internal reference, and is in stock.
-- **INA228 added** on the port-1 shunt: the LM5069 has no current-monitor output.
+- **INA228** on the port-1 output shunt (TPS55288 current-limit shunt): the ADC has no spare input for an IMON.
 - **Single LMR16006 to 3.3 V** instead of LMR16006 → TPS563201, since IO needs no 12 V.
 
 ## 6. Port 5: the 30 W choice (PD30 card)
@@ -330,7 +487,7 @@ junction is ≈ +50 °C over local air. The EPAD needs a thermal-via array to a 
 - **191 × 49 mm** (CAD IO_XZ x −105..86, z −147..−98). The 210 mm in INTERCONNECT.md is superseded: CTRL now stands
   at the right end. 4 layers, 2 oz outer.
 - **M3 holes** 4 mm from the corners (`_corner_holes`), tied to GND.
-  - The hole at u = 4 sits near the port-1 slot (u 13.4): keep the PD140 USB-C clear.
+  - The hole at u = 4 sits next to the port-1 receptacle (u 13.4).
   - The hole at u = 187 sits next to CTRL.
 - **Rear edge (z −147):** module pads and modules (u 30–90), USB-A stacks (u 104–152), right-angle at the edge.
 - **USB-C zone (u 20–92):** the four TPS16630s sit under or just in front of each module's far end, next to the pads.
@@ -338,17 +495,15 @@ junction is ≈ +50 °C over local air. The EPAD needs a thermal-via array to a 
   - NTC_PORTS goes between modules 3 and 4.
 - **J1/J2 (M4)** go at the front edge (z −98), towards PWR, roughly u 95–105, between the USB-C and USB-A zones.
   - The SMCJ33As and 470 µF caps sit next to them.
-  - J2 (Micro-Fit to PD140) also goes on the front edge, near the LM5069, around u 15–25: the PD140 board is in front
-    of the left part of IO.
 - **5 V buck (u 150–187):** the HS/LS FETs, the 2.2 µH inductor (13.5 × 12.5 × 6.5 mm) and 4 × 4.7 µF in a tight loop.
   - NTC_BUCK goes between the FETs and the inductor.
   - The 3 mΩ shunt needs Kelvin sense to ISNS+ / VOUT.
   - +5V_USB feeds the five TPS2557s along a 4 mm pour.
-- **J1 (GH8 to CTRL)** at the right end (u ≈ 180), nearest CTRL.
-- **Logic** (expanders, ADC, INA228, LMR16006) in the middle front, u 95–150, away from the buck.
-- Kelvin sense for the LM5069 / INA228 shunt.
-  - LM5069 VIN and SENSE: short, directly at the shunt pads.
-  - INA228 IN+ and IN−: the same.
+- **J6 (GH8 to CTRL)** at the right end (u ≈ 180), nearest CTRL.
+- **Logic** (expanders, ADC, LMR16006) in the middle front, u 95–150, away from the buck.
+- **Port 1 (u 0–28):** USB-C at the rear edge (u 13.4), TPS25751D beside it, the TPS55288 stage below (the DC AUX
+  layout), TPS16630 at the left end of the +24V_IN band. Section 9 has the coordinates.
+- Kelvin sense for the INA228 on the port-1 10 mΩ shunt (IN+ / IN− straight off the shunt pads).
 
 ## 8. Open questions and risks
 
@@ -374,11 +529,16 @@ junction is ≈ +50 °C over local air. The EPAD needs a thermal-via array to a 
    - USB 2.0 Type-A contacts are commonly rated 1.5 A, so 2.4 A ports run above that rating, as most 2.4 A
      chargers do.
    - The firmware can derate the USB-A ports to 2.0 A if the rating is a concern.
-3. **Port 1 (140 W) slot at x −91.6:** the CAD and INTERCONNECT put the PD140 board in the middle bay (−25..40,
-   −22..30), but its USB-C must sit in the rear panel at x −91.6, behind IO's left end.
-   - This needs a short USB-C panel extension, or the PD140 board (or a USB-C riser) has to stand at that slot,
-     which reaches onto IO's left 20 mm.
-   - IO keeps u 0–22 free of tall parts for this.
+3. **Port 1 (100 W), to verify:**
+   - The TPS25751D configuration bundle (5 / 9 / 15 / 20 V PDOs, "Source PDO contract" GPIO events on GPIO0–2) must
+     be built in TI's Application Customization Tool. Check the event names and numbering against the TPS25751 TRM
+     (SLVUCR8) before ordering. If the events cannot drive the GPIOs this way, the fallback is firmware: CTRL reads
+     the contract over I2C and writes the TPS55288 REF instead (the FETs then stay off).
+   - Port 1 depends on CTRL at every IO power-up (no EEPROM). Add a 24C512 at 0x50 on I2Cc if that is unwanted.
+   - TPS55288 has no JLC stock (global-sourced, as on DC).
+   - The receptacle face is 5.2 mm behind the panel's outer face (0.8 mm past the board edge). Check that common
+     100 W cables (e-marked, 6.5 mm shell) seat fully; if not, move the board 1–2 mm closer to the panel.
+   - Measure the TPS55288 loop at 5, 9 and 20 V (external divider, §3.1).
 4. **INA228 has no JLC stock** (kit part): global-source it, or drop it (port-1 power is then only known from PWR's
    total meter).
 5. **TPS16630 stock (977) and TPS2514A stock (781):** fine for prototypes, so order early.
@@ -391,7 +551,7 @@ junction is ≈ +50 °C over local air. The EPAD needs a thermal-via array to a 
    first build.
 9. **IP6520T** datasheet is Chinese-only (V1.00, 2022). The ESOP-8 EPAD size is not given, so the footprint uses the
    standard 2.41 × 3.1 mm EP. Check it against the package drawing (§14) before the PD30 layout.
-10. **Thermal:** ≈ 22 W in the rear strip (modules + buck), cooled by the top fans. Bench-check at full load with the
+10. **Thermal:** ≈ 25 W in the rear strip (modules + buck), cooled by the top fans. Bench-check at full load with the
     lid on, then set the derating thresholds in firmware.
 11. **M4 terminals:** now the XFCN T44007 (60 A) PCB terminal, the same part and footprint as PWR (copied into
     `io.pretty`).
@@ -404,6 +564,9 @@ project `fp-lib-table`:
 
 - `XFCN_T44007_M4`, copied from PWR.
 - `USB_A_Stacked_LianXin_XDUF-0426-081`, hand-written from the maker drawing.
+- `Texas_RPM0026A_VQFN-HR-26_4x3.5mm` (TPS55288), copied from DC.
+- `Texas_REF0038A_WQFN-38-2EP_6x4mm_P0.4_IO` (TPS25751D): KiCad's REF0038A with the merged PPHV / VBUS_IN pads
+  1.15 mm instead of 1.2 mm long, so the gap between them is 0.175 mm (KiCad's was 0.125 mm, under the 0.15 mm rule).
 
 Run: `/usr/bin/python3 UPS/PCB/io/pcbgen_local.py UPS/PCB/io/io_layout.py` (or `pd30/pd30_layout.py`).
 `pcbgen_local.py` only patches `pcbgen.Builder`, then runs the shared `pcbgen.main`:
@@ -411,19 +574,23 @@ Run: `/usr/bin/python3 UPS/PCB/io/pcbgen_local.py UPS/PCB/io/io_layout.py` (or `
 - `ZONES_AFTER` specs become the union of their rectangles, with stitching vias (`STITCH`) placed first;
 - after the final fill, stitching vias that ended up in no copper of their net are removed;
 - `PREROUTE` / `PREVIAS` add locked hand-drawn tracks and vias;
+- `POWER_TRACKS` / `POWER_VIAS` (DC board format, pad references like `"U21.2"`) add the port-1 locked copper;
 - `GND_SOLID` makes the outer GND pours connect pads solid.
 
 `postfix.py` re-applies the last two steps to a routed board without re-routing.
 
 **DRC (errors, with schematic parity), as of the last run:**
-- **IO:** 0 violations, 0 unconnected pads.
+- **IO:** 0 violations, 0 unconnected pads (2026-11-17, with port 1 on the board).
 - **PD30:** 0 violations, 0 unconnected pads.
 
 With `--severity-all`, only the warnings common to the shared flow remain:
 - footprint library-name and "/"-net-name parity notes;
 - silkscreen overlaps;
 - 0.6 mm reference text;
-- 9 `via_dangling` on IO: stitching vias that touch their pour on one layer only.
+- 1 `via_dangling` (a TPS55288 VOUT bar via that only touches F.Cu, as on DC) and 1 `track_dangling` (a 0.02 mm
+  stub at the end of the locked SW1 track).
+- Routed in one Freerouting round (2026-11-17). `ROUTE_ROUNDS = 2`: a third round on an almost finished board hung
+  Freerouting until its 1 h timeout, left no .ses, and the board came out unrouted.
 
 ### Board and stack-up
 
@@ -441,7 +608,7 @@ With `--severity-all`, only the warnings common to the shared flow remain:
   - Ordered as 2 oz outer and 1 oz inner (JLC 4-layer option).
 - Board coordinates: x = world x + 105, y = world z + 147 (y = 0 is the rear edge).
 - M3 holes at the four corners, 4 mm in (boards_2u `_corner_holes`).
-- Keepout x 0–22 for the 140 W USB-C extension. Nothing is placed there except the two M3 holes.
+- Port 1 (100 W) occupies x 0–28 (below).
 
 ### Placement
 
@@ -452,11 +619,15 @@ With `--severity-all`, only the warnings common to the shared flow remain:
 | Module PCB strips | x cx ± 1.3, y 0–31 | keepout: nothing under the module PCB edge (3.9 mm above the board) |
 | USB-A stacks J4/J5/J6 | x 111.5 / 128 / 144.5, front face 0.3 mm inside the rear edge | world x 6.5 / 23 / 39.5 |
 | 150 µF polymer ×5 (top) + TPS2557 ×5 (bottom) | y 21.5 under each port | the TPS2557 IN pins sit in the B.Cu +5 V band |
-| J1 (+24 V M4) · J3 (Micro-Fit PD140) · J2 (GND M4) | front edge x 99 / 108.5 / 123.5 | harness side, towards PWR and PD140 |
-| Port-1 feed | shunt (108.5, 30), FET (114.5, 31), LM5069 + INA228 + clamp underneath | Kelvin to the shunt pads |
+| J1 (+24 V M4) · J2 (GND M4) | front edge x 99 / 123.5 | harness side, towards PWR |
+| Port 1: J7 USB-C | (13.4, 2.85), rot 180 | mating face 0.8 mm past the rear edge (world z −147.8), centre 1.63 mm above the copper |
+| Port 1: TPS25751D U23 | (25.8, 15.6), rot 90 | PPHV / VBUS_IN pads face the 10 mΩ shunt R72 at (24, 9.6) |
+| Port 1: TPS16630 U20 | (25, 33.5), rot 270 | IN pins in the +24V_IN band (extended to x 21.6), OUT pins into the +24V_C1 pour |
+| Port 1: TPS55288 stage | U21 (13.5, 16.5), L3 (10.5, 27), Q5 / Q6 (8 / 17, 37.8), Cin row y 43 | DC AUX1 placement and locked fan-out rotated +90° (IO = (3 + y_dc, 76 − x_dc)) |
+| Port 1: PP5V | C94 150 µF on the back (21, 22) | fed by a locked 2 mm B.Cu +5V_USB run along y 22 from the USB-A band (x 103) |
 | 2 × SMCJ33A, 2 × 470 µF | (99, 27), (124.5, 29), (136, 29.8 / 41.5) | |
 | 5 V buck | input caps y 4 (x 155–170), HS / LS FETs (156.5 / 163.5, 11), L (163, 24.5), shunt (172.5, 33.5), out caps y 42.5, LM5148 (176.5, 11) | SW pads face the inductor; inductor → shunt is a B_ISNS pour. The LM5148 right pin column fans out through pre-routed VOUT/VCCX/ISNS+ stubs and vias, in a placement keep-out |
-| J7 (CTRL harness) | (182.5, 26), rot 90, right end | CTRL stands just beyond the board end |
+| J6 (CTRL harness) | (182.5, 26), rot 90, right end | CTRL stands just beyond the board end |
 | Logic (expanders, ADC, LMR16006) | auto-placed under modules 4/5, low parts only | |
 
 ### High-current copper (IPC-2152; 2 oz outer = 70 µm, 1 oz inner = 35 µm)
@@ -467,8 +638,11 @@ Filled copper per pour (KiCad zone fill after routing; tracks and clearances alr
 |---|---|---|---|---|---|---|
 | +24V_IN | 331 mm² | 628 mm² | 160 mm² | 19 A at J1, ≤ 10 A per band half | ≈ 5 mm F + 5 mm In2 + 3 mm B → 0.35 + 0.18 + 0.21 = 0.74 mm² | ≈ 14 A/mm² (10 A) |
 | +5V_USB | 104 mm² | 1144 mm² | 340 mm² | 12 A | In2 ≈ 12 mm + B 4 mm → 0.42 + 0.28 = 0.70 mm² | ≈ 17 A/mm² |
-| +24V_PD140 | 138 mm² | — | — | 6.3 A | F ≈ 8 mm → 0.56 mm² | ≈ 11 A/mm² |
-| C1_SNS (shunt → FET) | pour 9 × 2.8 mm | — | — | 6.3 A | F 2.8 mm → 0.20 mm² over 5 mm | ≈ 32 A/mm² (short, next to the 2 W shunt) |
+| +24V_C1 (eFuse → Cin → HS drain) | 138 mm² | — | 135 mm² | 4.3 A (5.05 A at 20.5 V) | F + B ≈ 5 mm each → 0.70 mm² | ≈ 7 A/mm² |
+| C1_VO (VOUT → caps → shunt) | 45 mm² + locked 1.5 mm track | — | — | 5 A | 1.5 mm track → 0.105 mm² over 4 mm | ≈ 48 A/mm² over 4 mm (next to the 1 W shunt and the caps) |
+| PPHV_C1 (shunt → TPS25751) | 11 mm² + 1.5 / 1.0 mm track | — | — | 5 A | 1.0 mm × 70 µm = 0.07 mm² over 1 mm | short neck into the 0.65 mm pad |
+| VBUS_C1 (TPS25751 → USB-C) | 11 mm² + 0.8 mm track | 46 mm² | 42 mm² | 5 A | In2 4.5 mm × 35 µm + B 2.7 mm × 70 µm = 0.35 mm² | ≈ 14 A/mm²; 4 vias at VBUS_IN, 1 at each receptacle VBUS pad (+ the pads' own) |
+| +5V_USB to PP5V | 2 mm B.Cu track | — | — | ≤ 3 A | 0.14 mm² | ≈ 21 A/mm², 80 mm long, 9.8 mΩ |
 | +24V_C2..C5 | ≈ 50 mm² each | — | — | 3.2 A | F ≈ 5 mm → 0.35 mm² | ≈ 9 A/mm² |
 | B_SW / B_ISNS | 69 / 56 mm² | — | — | 12 A (+ ripple) | F ≈ 4 mm → 0.28 mm² over ≈ 6 mm | ≈ 43 A/mm² peak over ≈ 6 mm |
 | VBUS_Ax | 0.6 mm tracks | | | 2.4 A | 0.6 mm × 70 µm = 0.042 mm² | ≈ 57 A/mm², ≈ 15 °C over ≈ 10 mm |
@@ -484,8 +658,8 @@ The short sections are well above that, but each is under 6 mm long and sits nex
 
 **Stitching vias** (0.8/0.4 mm, from `STITCH`, kept 0.35 mm from other-net copper) tie the F/In2/B layers of each
 pour together. The pipeline then removes those that ended up outside any pour where routed tracks cut it.
-- Placed: 72. Removed: 21. Kept: 51.
-- With the router's own vias, the boards carry 33 vias on +24V_IN, 27 on +5V_USB and 10 on +24V_PD140.
+- Placed: 48, removed: 0 (2026-11-17 run).
+- With the router's own vias, the board carries 30 vias on +24V_IN, 35 on +5V_USB, 9 on +24V_C1 and 7 on VBUS_C1.
 
 Power pours connect pads solid, and so do the outer GND pours (`GND_SOLID`, reflow assembly), so no pad can
 have starved thermal spokes. Island removal is on for every pour.

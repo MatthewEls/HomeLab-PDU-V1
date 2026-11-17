@@ -255,6 +255,24 @@
       },
       {
         "bus_width": 12,
+        "clearance": 0.13,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "C1sig",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": -1,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.15,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
         "clearance": 0.15,
         "diff_pair_gap": 0.25,
         "diff_pair_via_gap": 0.25,
@@ -372,11 +390,127 @@
       },
       {
         "netclass": "Switch",
-        "pattern": "C1_SNS"
+        "pattern": "SW_3V3"
       },
       {
         "netclass": "Switch",
-        "pattern": "SW_3V3"
+        "pattern": "C1_SW1"
+      },
+      {
+        "netclass": "Switch",
+        "pattern": "C1_SW2"
+      },
+      {
+        "netclass": "Switch",
+        "pattern": "C1_VO"
+      },
+      {
+        "netclass": "Switch",
+        "pattern": "PPHV_C1"
+      },
+      {
+        "netclass": "Switch",
+        "pattern": "VBUS_C1"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "C1_CDC"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "C1_FSW"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "C1_FB"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "C1_MODE"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "C1_ILIMB"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "C1_COMP"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "C1_CC"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "C1_EN"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "C1_VCC"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "C1_BT2"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "C1_LG"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "PD_1V5"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "PD_3V3"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "PD_CIRQ"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "PD_CSCL"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "PD_CSDA"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "PD_ADC1"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "C1_CC1"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "C1_CC2"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "C1_DP"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "C1_DM"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "SRC_9V"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "SRC_15V"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "SRC_20V"
+      },
+      {
+        "netclass": "C1sig",
+        "pattern": "C1_DRAIN"
       },
       {
         "netclass": "Supply",
