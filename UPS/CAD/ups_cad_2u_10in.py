@@ -37,25 +37,49 @@ FAN_X = 52.0                      # fan columns (moved out from his +-47.5 to cl
 TOP_Y, BOT_Y = 64.0, 21.0
 BTN_X = 92.0
 SCR_Y = 43.0                                # 2.8" 240x320 IPS, portrait (locked)
+USBC_Y = 40.8                               # USB-C service: FRONT-U 2.2 mm lower than the 19" (PCB top 39.2) so
+                                            # its parts stay under the HRP-300 overhanging the shelf (orig depth)
 DEPTH = {"orig": 230.5, "deep": 300.0}
-# bottom compartment (INTERCONNECT.md): pack against the rear, PWR + CTRL in the right-hand column,
+# bottom compartment (INTERCONNECT.md): pack against the rear, CTRL (standing) then PWR in the right-hand column,
 # BANK 0 in front of the pack, breaker under BAT OUT
-PACK_X0, PACK_DZ = -103.0, 11.0             # pack from x -103, starting zr + 11 (clear of the rear returns)
-PWR10_X0, PWR10_DZ = 49.0, 84.0             # 54 along X, 130 along Z from zr + 84
-CTRL10_XB, CTRL10_DZ = 101.0, 11.0          # CTRL plane x; parts face -X; RJ45 at x 85..101
-LAN10_X = 93.0
+PACK_X0, PACK_DZ = -104.0, 11.0             # pack from x -104 (clear of the GX12 body), starting zr + 11 (clear of the rear returns)
+CTRL10_XB, CTRL10_DZ = 100.0, 3.0           # CTRL component face x 100 (board 100..101.6), parts face -X;
+                                            # bracket leg on the back (101.6..103.1), clear of the shelf flange
+PWR10_X0 = 49.0                             # 54 along X, 150 along Z (PSU terminals at the rear end)
+PWR10_DZ = {"deep": 115.0,                  # 2 mm in front of CTRL (zr + 113), 13 mm behind the fans
+            "orig": DEPTH["orig"] - 22.0 - 2.0 - 150.0}   # does NOT fit: as far forward as the fans allow,
+                                                          # it still overlaps CTRL by 56 mm (see the clash check)
+LAN10_X, LAN10_Y, LAN10_CUT = B.ctrl_rj45(CTRL10_XB, 0.0, facing=-1)   # (93.25, 15.0), cut-out 14.0 x 16.6
 BRK10_X, BRK10_Y = 63.0, 12.0               # 40 A battery breaker
-BANK10_X0, BANK10_DZF = -103.0, 32.0        # BANK 100 along X, 54 along Z, front edge at zf - 32
+BANK10_X0, BANK10_DZF, BANK10_ROT = -103.0, 32.0, 270   # 100 along X, 54 along Z, front edge at zf - 32;
+                                                        # M4 terminals at the right end (towards PWR)
 GROMMET10 = (-12.0, -70.0, -1.0, -40.0)     # shelf grommet x0, z0, x1, z1 (between his board and the PSU)
+FRONTL_XR, FRONTU_X0 = -75.0, 80.0          # FRONT-L spans x -105..-75, FRONT-U x 80..104
+LED_PITCH = 8.0                             # FRONT-L LED pitch (same board as the 19")
+FRONTL_TAB = (FRONTL_XR - 3.6, 83.0 - 77.4) # (-78.6, 5.6): FRONT-L lower hole on the tray-tab stud
+
+
+def spdu_z_edge(variant):
+    return -DEPTH[variant] / 2 + 34.0
 
 
 def mount_holes(variant):
     zr, zf = -DEPTH[variant] / 2, DEPTH[variant] / 2
-    floor = B._corner_holes(PWR10_X0, zr + PWR10_DZ, PWR10_X0 + 54, zr + PWR10_DZ + 130)
+    floor = B.pwr(PWR10_X0, zr + PWR10_DZ[variant], 0.0)[1]
     bz1 = zf - BANK10_DZF
-    floor += B._corner_holes(BANK10_X0, bz1 - 54, BANK10_X0 + 100, bz1)
-    floor += B.ctrl_standing(CTRL10_XB, zr + CTRL10_DZ, 0.0, 13.35)[1]
-    return {"floor": floor}
+    floor += B.bank(BANK10_X0, bz1 - 54, 0.0, BANK10_ROT)[1]
+    floor += B.ctrl_standing(CTRL10_XB, zr + CTRL10_DZ, 0.0, facing=-1)[1]
+    shelf = [D.his_to_world(hx, hy, -104.0, spdu_z_edge(variant)) for (hx, hy) in D.SPDU_HOLES]
+    return {"floor": floor, "shelf": shelf}
+
+
+def front_holes():
+    """Front-panel holes for the FRONT boards, (x, y, d): as the 19" (ups_cad_2u_chassis.front_holes)."""
+    fl = B.front_left(FRONTL_XR, 0.0)[1]
+    fu = B.front_usb(FRONTU_X0, 0.0, USBC_Y - 1.6)[1]
+    return [(x, y, 4.2) for (x, y) in fl if (x, y) != FRONTL_TAB] + [(x, y, 3.0) for (x, y) in fu]
+
+
 U.COL.setdefault("pcb_smart", dict(color="#1b5e3a", rough=0.55))
 
 
@@ -79,15 +103,14 @@ def front(zf, screen="2.8p"):
         b = U.latch_button(bx, by, z1)
         btn = b if btn is None else btn + b
         for i, k in enumerate(("led_g", "led_a", "led_r")):
-            p -= cyl_z(bx + (i - 1) * 7, by + 14.0, 1.7, z0 - 1, z1 + 1)
-            ui[f"{k}@{key}"] = cyl_z(bx + (i - 1) * 7, by + 14.0, 1.5, z0 - 3, z1 + 0.6)
+            p -= cyl_z(bx + (i - 1) * LED_PITCH, by + 14.0, 1.7, z0 - 1, z1 + 1)
+            ui[f"{k}@{key}"] = cyl_z(bx + (i - 1) * LED_PITCH, by + 14.0, 1.5, z0 - 3, z1 + 0.6)
     ui["button"] = btn
-    p -= rounded_rect_z(BTN_X, SCR_Y, 9.4, 3.6, 1.6, z0 - 1, z1 + 1)          # USB-C service, right end
-    ui["comp_black@usbc"] = box(BTN_X - 4.5, SCR_Y - 1.6, z0 - 14, BTN_X + 4.5, SCR_Y + 1.6, z0)
+    p -= rounded_rect_z(BTN_X, USBC_Y, 9.4, 3.6, 1.6, z0 - 1, z1 + 1)          # USB-C service, right end
     ly = 6.0 if screen == "2.8p" else (BOT_Y + 1.0 if screen == "bar-top" else TOP_Y)
     lab = U2.merge(text_z("HOMELAB PDU + UPS", 2.4 if screen == "2.8p" else 3.0, 0, ly, z1, 0.6),
                    text_z("SYSTEM", 2.0, bx, TOP_Y + 19.5, z1, 0.5), text_z("BATTERY", 2.0, bx, BOT_Y + 20.5, z1, 0.5),
-                   text_z("SERVICE", 2.0, BTN_X, SCR_Y + 6, z1, 0.5))
+                   text_z("SERVICE", 2.0, BTN_X, USBC_Y + 6, z1, 0.5))
     for k, v in D.lcd_display(kind, 0, sy, z0).items():
         ui[k + ("@disp" if "@" not in k else "")] = v
     return p, lab, ui
@@ -100,7 +123,7 @@ def rear(zr, variant):
     c += rounded_rect_z(88.0, TOP_Y - 6, 26.0, 28.0, 1.5, z0 - 1, z1 + 1)    # fused C14 inlet (PSU side)
     c += rounded_rect_z(88.0, TOP_Y + 14.5, 19.0, 12.5, 1.2, z0 - 1, z1 + 1)    # small 2-pole mains rocker
     # bottom: LAN (UPS board edge), BAT OUT + BUS OUT (bank chain positions)
-    c += rounded_rect_z(LAN10_X, 13.35, 16.6, 13.6, 0.8, z0 - 1, z1 + 1)
+    c += rounded_rect_z(LAN10_X, LAN10_Y, LAN10_CUT[0], LAN10_CUT[1], 0.8, z0 - 1, z1 + 1)   # jack on its side
     c += rounded_rect_z(BRK10_X, BRK10_Y, 27.0, 21.0, 0.6, z0 - 1, z1 + 1)       # battery breaker
     c += U.xt90_cut_local(U.EXP10_XT90_X, U.BANK_OUT_Y, z0 - 1, z1 + 1)
     c += cyl_z(U.BANK10_GX_X, U.BANK_OUT_Y, 6.1, z0 - 1, z1 + 1)
@@ -109,7 +132,8 @@ def rear(zr, variant):
         (-98.3, TOP_Y - 12.3, -9.7, TOP_Y + 12.3), (-82, TOP_Y + 13, -26, TOP_Y + 18),                 # USB-C + label
         (75, TOP_Y - 20, 101, TOP_Y + 8), (80, TOP_Y - 24, 96, TOP_Y - 20),                           # AC inlet + label
         (78.5, TOP_Y + 8.25, 97.5, Y_TOP + 1.2),                                                     # rocker + label
-        (LAN10_X - 8.3, 6.55, LAN10_X + 8.3, 20.15), (LAN10_X - 5, 21, LAN10_X + 5, 25),               # LAN
+        (LAN10_X - LAN10_CUT[0] / 2, LAN10_Y - LAN10_CUT[1] / 2, LAN10_X + LAN10_CUT[0] / 2, LAN10_Y + LAN10_CUT[1] / 2),
+        (LAN10_X - 5, LAN10_Y + 9.2, LAN10_X + 5, LAN10_Y + 12.2),                                    # LAN
         (BRK10_X - 13.2, BRK10_Y - 10.2, BRK10_X + 13.2, BRK10_Y + 10.2),                              # breaker
         (xe - 16.65, yo - 5.75, xe + 16.65, yo + 5.75), (xe - 11, yo + 7, xe + 11, yo + 10.6),         # BAT OUT
         (xg - 6.1, yo - 6.1, xg + 6.1, yo + 6.1), (xg - 10, yo + 7, xg + 10, yo + 10.6),               # BUS OUT
@@ -119,7 +143,7 @@ def rear(zr, variant):
     p -= c
     labs = U2.merge(*[text_rear(t, 2.2, x, y, z0, 0.5) for t, x, y in (
         ("USB-C 5 x 65W", -54.0, TOP_Y + 15.5), ("AC IN", 88.0, TOP_Y - 22), ("POWER", 88.0, TOP_Y + 22.5),
-        ("LAN", LAN10_X, 23.0), ("BAT OUT", U.EXP10_XT90_X, 39.8), ("BUS OUT", U.BANK10_GX_X, 39.8))])
+        ("LAN", LAN10_X, LAN10_Y + 10.7), ("BAT OUT", U.EXP10_XT90_X, 39.8), ("BUS OUT", U.BANK10_GX_X, 39.8))])
     return p, labs
 
 
@@ -155,7 +179,7 @@ def build(variant, lid=True, screen="2.8p"):
     tf = fan40(-FAN_X, TOP_Y, zf - 22, zf - 2)                                            # board-side fan
     p["fan_frame@top"], p["fan_hub@top"] = tf
     # smart PDU board v2 on his outline, with his components where they stay; USB-C modules at the rear
-    z_edge = zr + 34.0
+    z_edge = spdu_z_edge(variant)
     for k, v in D.board_to_world(D.his_pdu_board(smart=True), -104.0, Y2 + 6.0, z_edge).items():
         p[k + "@board"] = v
     for i in range(5):                       # his 5 channels: board x 61..129 -> world X = -104 + 141.8 - x
@@ -167,30 +191,32 @@ def build(variant, lid=True, screen="2.8p"):
     # ---------------- bottom: battery (BANK 0), PWR and CTRL - the shared boards (INTERCONNECT.md)
     pk, ext = U.pack(PACK_X0, zr + PACK_DZ, cols=2, rows=6)
     p.update(pk)
-    p.update(B.pwr(PWR10_X0, zr + PWR10_DZ, 0.0)[0])
-    p.update(B.ctrl_standing(CTRL10_XB, zr + CTRL10_DZ, 0.0, 13.35)[0])
+    p.update(B.pwr(PWR10_X0, zr + PWR10_DZ[variant], 0.0)[0])
+    p.update(B.ctrl_standing(CTRL10_XB, zr + CTRL10_DZ, 0.0, facing=-1)[0])
     bz1 = zf - BANK10_DZF
-    p.update(B.bank(BANK10_X0, bz1 - 54, 0.0, along="x")[0])
+    p.update(B.bank(BANK10_X0, bz1 - 54, 0.0, BANK10_ROT)[0])
     p.update(B.breaker(BRK10_X, BRK10_Y, zr))
-    p["plug"] = box(U.EXP10_XT90_X - 10.5, U.BANK_OUT_Y - 5.5, zr, U.EXP10_XT90_X + 10.5, U.BANK_OUT_Y + 5.5, zr + 18)
+    p["plug"] = box(U.EXP10_XT90_X - 10.5, U.BANK_OUT_Y - 5.5, zr + 1.5, U.EXP10_XT90_X + 10.5, U.BANK_OUT_Y + 5.5, zr + 18)
     p["gx12"] = Pos(U.BANK10_GX_X, U.BANK_OUT_Y, zr) * Cylinder(6, 15, align=(Align.CENTER, Align.CENTER, Align.MIN))
     bf = [fan40(sx * FAN_X, BOT_Y, zf - 22, zf - 2) for sx in (-1, 1)]                      # NF-A4x20 (his fan)
     p["fan_frame@bot"], p["fan_hub@bot"] = bf[0][0] + bf[1][0], bf[0][1] + bf[1][1]
     # internal wiring (representative): PSU DC (rear end, top) -> grommet -> PWR PSU-A; PWR BUS_SW -> grommet
     # -> his J1; pack -> BANK; BANK BUS -> PWR BAT. Below the shelf the wires run at y 37, over the pack.
     gx, gz = (GROMMET10[0] + GROMMET10[2]) / 2, (GROMMET10[1] + GROMMET10[3]) / 2
-    pz0, bz0 = zr + PWR10_DZ, bz1 - 54
-    p["wire_red"] = U2.merge(
+    pz0, bz0 = zr + PWR10_DZ[variant], bz1 - 54                      # PWR M4: PSU A+ (62, pz0 + 7.6),
+    p["wire_red"] = U2.merge(                                         # BAT+ (62, pz0 + 142.4), BUS_SW+ (76, pz0 + 142.4)
         harness([(35, Y2 + 27, psu_dc_z - 20), (gx - 2, Y2 + 20, psu_dc_z - 14), (gx - 2, Y2 + 6, gz - 4),
-              (gx - 2, SHELF_Y - 6, gz - 4), (30, 38.5, gz), (60, 38.5, pz0 + 2), (56, 16, pz0 + 7)], r=2.6),  # PSU -> PWR
-        harness([(76, 16, pz0 + 123), (76, 38.5, pz0 + 110), (40, 38.5, pz0 + 90), (gx + 2, 38.5, gz + 4),
+              (gx - 2, SHELF_Y - 6, gz - 4), (30, 38.5, gz), (62, 38.5, pz0 + 2), (62, 16, pz0 + 7.6)], r=2.6),  # PSU -> PWR
+        harness([(76, 16, pz0 + 142.4), (76, 38.5, pz0 + 130), (40, 38.5, pz0 + 90), (gx + 2, 38.5, gz + 4),
               (gx + 2, Y2 + 6, gz + 4), (-20, Y2 + 14, gz + 10)], r=2.6),                         # BUS_SW -> his J1
-        harness([(-7, 16, bz0 + 7), (-7, 30, bz0 + 4), (25, 38.5, bz0 + 2), (56, 30, pz0 + 126), (56, 16, pz0 + 123)], r=3.0))  # BANK -> PWR BAT
-    p["wire_black"] = harness([(ext["x1"] - 8, 30, ext["z1"] + 1), (20, 36, bz0 + 4), (-7, 16, bz0 + 27)], r=3.0)
+        harness([(-18, 16, bz0 + 46.5), (-18, 30, bz0 + 44), (25, 38.5, bz0 + 40), (62, 30, pz0 + 145), (62, 16, pz0 + 142.4)], r=3.0))  # BANK BUS+ -> PWR BAT
+    p["wire_black"] = harness([(ext["x1"] - 8, 30, ext["z1"] + 1), (20, 36, bz0 + 4), (-18, 16, bz0 + 7.5)], r=3.0)   # pack -> PACK+
     # front + rear
     f, lab, ui = front(zf, screen)
     p["panel@front"], p["label@front"] = f, lab
     p.update(ui)
+    p.update(B.front_left(FRONTL_XR, zf, tab=FRONTL_TAB)[0])
+    p.update(B.front_usb(FRONTU_X0, zf, USBC_Y - 1.6)[0])
     r, rl = rear(zr, variant)
     p["panel@rear"], p["label@rear"] = r, rl
     return p

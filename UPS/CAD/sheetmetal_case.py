@@ -14,8 +14,12 @@ A flange of outside length L (from the base's outer face to the flange tip) adds
 base's outer edge in the flat. Holes on a flange at outside distance w sit at (edge + w - BD).
 The shop should confirm R and K for their tooling; the DXFs are easy to regenerate.
 
+Then a fit check per variant: every board hole must land on its plate, and every interior part (boards from
+the KiCad files, PSUs, pack, fans, connectors, display) is clash-checked against every other part and the
+sheet-metal parts as built. The result is printed and appended to PARTS.md.
+
 Run after ups_cad_2u_chassis.py / ups_cad_2u_10in.py:
-    /opt/eda/bin/python UPS/CAD/sheetmetal_case.py
+    /opt/eda/bin/python UPS/CAD/sheetmetal_case.py [--no-check]
 """
 import math
 import sys
@@ -129,7 +133,7 @@ class Part:
 # ---------------------------------------------------------------- variant definitions
 def variant_19():
     return dict(
-        key="19in_2U", x_in=C.X_IN, zr=C.Z_REAR, zf=C.Z_FRONT, y_top=C.Y_TOP, shelf_y=C.SHELF_Y, ear=U.EAR19,
+        key="19in_2U", interior=lambda: C.build(lid=False), x_in=C.X_IN, zr=C.Z_REAR, zf=C.Z_FRONT, y_top=C.Y_TOP, shelf_y=C.SHELF_Y, ear=U.EAR19,
         front_plate=lambda: C.front_2u()[0], rear_plate=lambda: C.rear_2u()[0],
         fan_xy=[(sx * cx, y) for cx in C.FAN_COLS for sx in (-1, 1) for y in (C.TOP_Y, C.BOT_Y)],
         display=("wvs4.3", 0.0, C.SCREEN_Y),
@@ -138,7 +142,13 @@ def variant_19():
         board_holes=C.mount_holes()["shelf"], floor_holes=C.mount_holes()["floor"],
         grommet=C.GROMMET19,
         holder_holes=[(x, z) for x in (-200.0, -110.0, -20.0, 100.0) for z in (-118.0, -45.0, 30.0, 98.0)],
-        front_tabs=[(-190.5, 7.0), (-118.5, 14.0), (118.5, 14.0), (190.5, 7.0)],          # clear of fans and LEDs
+        # tray tabs (x, width, stud height from the floor's outer face), clear of fans, LEDs and the FRONT boards;
+        # the left one carries FRONT-L's lower inner hole on its stud (+ 1.5 mm spacer)
+        front_tabs=[(C.FRONTL_TAB[0], 7.0, C.FRONTL_TAB[1] + 1.5), (-118.5, 14.0, 6.0), (118.5, 14.0, 6.0),
+                    (190.5, 7.0, 6.0)],
+        lid_tabs=[(-118.5, 14.0), (118.5, 14.0), (190.5, 7.0)],                          # FRONT-L fills the left end
+        front_holes=C.front_holes(),
+        rear_top_gaps=C.REAR_TOP_GAPS,                   # CTRL stands 0.6 mm into the top return's height
     )
 
 
@@ -150,18 +160,19 @@ def variant_10(depth):
         psu = (psu_cx, zf - 4.0 - 214.5 + 17.0, 75.0, 168.5, 15.0)
     else:                     # HRP-450 per Mean Well drawing
         psu = (psu_cx, zf - 24.0 - 218.0, 63.5, 152.4, 32.8)
-    z_edge = zr + 34.0
-    board = [(-104.0 + 141.8 - hx, z_edge + 168.3 + hy) for hx, hy in ((56, -42.5), (137.6, -42.5), (56, -150), (137.6, -150))]
+    holes = T10.mount_holes(depth)
     return dict(
-        key=f"10in_2U_{depth}", x_in=T10.X_IN, zr=zr, zf=zf, y_top=T10.Y_TOP, shelf_y=T10.SHELF_Y, ear=U.EAR10,
+        key=f"10in_2U_{depth}", interior=lambda: T10.build(depth, lid=False), x_in=T10.X_IN, zr=zr, zf=zf, y_top=T10.Y_TOP, shelf_y=T10.SHELF_Y, ear=U.EAR10,
         front_plate=lambda: T10.front(zf)[0], rear_plate=lambda: T10.rear(zr, depth)[0],
         fan_xy=[(sx * T10.FAN_X, y) for sx in (-1, 1) for y in (T10.TOP_Y, T10.BOT_Y)],
         display=("2.8p", 0.0, T10.SCR_Y),
-        psus=[psu], board_holes=board, floor_holes=T10.mount_holes(depth)["floor"],
+        psus=[psu], board_holes=holes["shelf"], floor_holes=holes["floor"],
         grommet=(T10.GROMMET10[0], T10.GROMMET10[1], T10.GROMMET10[2], T10.GROMMET10[3]),
         holder_holes=[(x, zr + z) for x in (-95.0, -30.0, 35.0) for z in (25.0, 100.0, 175.0) if zr + z < zf - 30],
-        front_tabs=[(-77.3, 7.0), (77.3, 7.0)],
-        rear_top_gaps=[(78.0, 98.0)],                    # notch in the rear top return for the mains rocker body                                         # between fans and button/LEDs
+        front_tabs=[(T10.FRONTL_TAB[0], 7.0, T10.FRONTL_TAB[1] + 1.5), (77.3, 7.0, 6.0)],   # left: FRONT-L's stud
+        lid_tabs=[(77.3, 7.0)],                          # the left end is FRONT-L, the middle the display
+        front_holes=T10.front_holes(),
+        rear_top_gaps=[(78.0, 98.0)],                    # notch in the rear top return for the mains rocker body
     )
 
 
@@ -202,10 +213,12 @@ def build_parts(v):
     for (ox, oy) in offs:
         base -= cyl_z(dx + ox, dy + oy, dhole / 2, -5, 5)
     tt, tl = 1.5, 1.2
-    y_stud_bot, y_stud_top = -tt + 6.0, yt + tl - 6.0
-    for (tx, _) in v["front_tabs"]:
-        for yy in (y_stud_bot, y_stud_top):
-            base -= cyl_z(tx, yy, 1.5, -5, 5)                                                  # PEM FH-M3 stud (blind fixing)
+    for (tx, _, w) in v["front_tabs"]:
+        base -= cyl_z(tx, -tt + w, 1.5, -5, 5)                                               # PEM FH-M3 stud (blind fixing)
+    for (tx, _) in v["lid_tabs"]:
+        base -= cyl_z(tx, yt + tl - 6.0, 1.5, -5, 5)
+    for (hx, hy, d) in v["front_holes"]:
+        base -= cyl_z(hx, hy, d / 2, -5, 5)                                                  # FRONT-L standoffs, FRONT-U studs
     fr = Part("01_front_panel", tf, base,
               notes="flat 2 mm faceplate, ears with 6 rack slots per side; PEM FH-M3 studs into the tray/lid tabs; "
                     "PEM standoffs for the display; fans screw to the back")
@@ -248,8 +261,8 @@ def build_parts(v):
     wall_holes += [(zr + 35, w, 5.4) for w in (25.0, 65.0)]                                       # rear bracket (PEM S-M4)
     wall_holes += [(zr + 5.5, w + tt, 4.2) for w in (20.0, yt - 20)]                             # rear-panel side returns
     tray.flange("left", yt + tt, zr, zf, holes=wall_holes).flange("right", yt + tt, zr, zf, holes=wall_holes)
-    for (tx, tw) in v["front_tabs"]:                                                              # front tabs (studs)
-        tray.flange("top", 12.0, tx - tw / 2, tx + tw / 2, holes=[(tx, 6.0, 3.4)])
+    for (tx, tw, w) in v["front_tabs"]:                                                           # front tabs (studs)
+        tray.flange("top", 12.0, tx - tw / 2, tx + tw / 2, holes=[(tx, w, 3.4)])
     # Rx(+90): local (x, y, z) -> world (x, -z, y); walls rise to +Y, inside floor surface at Y = 0
     parts.append((tray, lambda s, tt=tt: s.rotate(Axis.X, 90).moved(Location((0, -tt, 0)))))
     # 4. LID (1.2): side flanges overlap the walls outside
@@ -260,12 +273,14 @@ def build_parts(v):
     lp = Part("04_lid", tl, lid, notes="side flanges overlap the walls; screws into wall PEM nuts")
     lid_holes = [(-z, 6.0 + tl, 3.4) for z in (zr + 30, 0.0, zf - 30)]
     lp.flange("left", 12.0, -zf, -zr, holes=lid_holes).flange("right", 12.0, -zf, -zr, holes=lid_holes)
-    for (tx, tw) in v["front_tabs"]:                                       # front tabs (local bottom = world front)
+    for (tx, tw) in v["lid_tabs"]:                                         # front tabs (local bottom = world front)
         lp.flange("bottom", 12.0, tx - tw / 2, tx + tw / 2, holes=[(tx, 6.0, 3.4)])
     parts.append((lp, lambda s, yt=yt: s.rotate(Axis.X, -90).moved(Location((0, yt + tl, 0)))))
     # 5. SHELF (1.5): PSUs, boards, grommet; flanged down on all sides
-    z0s, z1s = zr + 11.5, zf - 22.0                                      # clear of the rear-panel returns
+    z0s, z1s = zr + 4.0, zf - 22.0                                       # rear edge 2.5 mm off the rear panel
     sh = box(-xi + 0.5, -z1s, -ts, xi - 0.5, -z0s, 0)                     # local y = -Z
+    for sx in (-1, 1):                                                    # notches for the rear panel's side returns
+        sh -= box(sx * (xi - 2.5), -(zr + 11.5), -5, sx * (xi + 1), -(zr + 1), 5)
     for (cx, zdc, cross, pitch, off) in v["psus"]:
         for sx in (-1, 1):
             for zz in (zdc + off, zdc + off + pitch):
@@ -336,13 +351,113 @@ def scenes(v, world):
     sc.write(width=1800, height=1200, view=[-0.65, 0.6, 0.85], fov=26, dist=0.95)
 
 
-def main():
+# ---------------------------------------------------------------- fit checks
+def hole_check(v):
+    """Every board hole must land on its plate: floor holes inside the tray floor, shelf holes on the shelf
+    (inside its outline, off the grommet and the rear notches). A hole off the plate is silently not cut."""
+    xi, zr, zf = v["x_in"], v["zr"], v["zf"]
+    bad = []
+    for (x, z) in v["floor_holes"]:
+        if not (-xi + 3 < x < xi - 3 and zr + 3 < z < zf - 3):
+            bad.append(("floor", x, z))
+    g = v["grommet"]
+    for (x, z) in v["board_holes"]:
+        on = -xi + 3 < x < xi - 3 and zr + 6.5 < z < zf - 25
+        on &= not (g[0] - 3 < x < g[2] + 3 and g[1] - 3 < z < g[3] + 3)
+        on &= not (abs(x) > xi - 5.5 and z < zr + 14.5)
+        if not on:
+            bad.append(("shelf", x, z))
+    return bad
+
+
+SKIP_KEYS = ("chassis", "lid", "shelf", "bracket", "panel@front", "panel@rear", "label@front", "label@rear")
+PACK_KEYS = {"cells", "cell_caps", "holder", "nickel"}
+DISPLAY = {"glass", "lcd", "esp", "hdr", "disp"}           # one bought-in display assembly
+
+
+def _group(k):
+    if k in PACK_KEYS:
+        return "pack"
+    g = k.split("@", 1)[1] if "@" in k else k
+    g = g.split("@")[0].split("_")[0]
+    return "disp" if g in DISPLAY else g
+
+
+def _allowed(ga, gb):
+    """Intended contacts: the USB-C modules are soldered to the board they stand on."""
+    pair = {ga, gb}
+    return any(g.startswith("pd") and g[2:].isdigit() for g in pair) and bool(pair & {"io", "board"})
+
+
+def clash_check(v, world, tol=0.05):
+    """Every interior part (boards, PSUs, pack, fans, connectors, display) against every other part and against
+    the sheet-metal parts as built (front/rear panel with their cut-outs, tray, lid, shelf, rear brackets).
+    Wires are representative and not checked. Returns [(part a, part b, overlap volume mm^3, overlap bbox)]."""
+    items = []
+    for k, shp in v["interior"]().items():
+        if shp is None or k in SKIP_KEYS or k.startswith("wire"):
+            continue
+        items.append((k, _group(k), shp))
+    for n, shp in world.items():
+        items.append((f"sheet:{n}", n, shp))
+    items.append(("sheet:06_rear_bracket(mirror)", "06_rear_bracket_m", world["06_rear_bracket"].mirror(Plane.YZ)))
+    sol = []
+    for k, g, shp in items:
+        for so in shp.solids():
+            b = so.bounding_box()
+            sol.append((k, g, so, (b.min.X, b.min.Y, b.min.Z, b.max.X, b.max.Y, b.max.Z)))
+    hits = {}
+    e = 0.02
+    for i in range(len(sol)):
+        ka, ga, sa, ba = sol[i]
+        for j in range(i + 1, len(sol)):
+            kb, gb, sb, bb = sol[j]
+            if ga == gb or _allowed(ga, gb):
+                continue
+            if any(ba[n] >= bb[n + 3] - e or bb[n] >= ba[n + 3] - e for n in range(3)):
+                continue
+            inter = sa & sb
+            vol = inter.volume if inter is not None else 0.0
+            if vol > tol:
+                ib = inter.bounding_box()
+                key = tuple(sorted((ka, kb)))
+                v0, b0 = hits.get(key, (0.0, None))
+                box_ = (ib.min.X, ib.min.Y, ib.min.Z, ib.max.X, ib.max.Y, ib.max.Z)
+                if b0 is not None:
+                    box_ = tuple(min(b0[n], box_[n]) for n in range(3)) + tuple(max(b0[n], box_[n]) for n in range(3, 6))
+                hits[key] = (v0 + vol, box_)
+    return [(a, b, vol, bx) for (a, b), (vol, bx) in sorted(hits.items())]
+
+
+def fit_report(v, world):
+    lines = ["", "## Fit check", ""]
+    bad = hole_check(v)
+    lines.append("Board holes off their plate: " + ("none" if not bad else
+                 ", ".join(f"{p} ({x:.1f}, {z:.1f})" for p, x, z in bad)))
+    hits = clash_check(v, world)
+    lines.append(f"Clashes (overlap > 0.05 mm^3; wires not checked): {len(hits) if hits else 'none'}")
+    for a, b, vol, bx in hits:
+        lines.append(f"- {a} x {b}: {vol:.1f} mm^3, x {bx[0]:.1f}..{bx[3]:.1f}, y {bx[1]:.1f}..{bx[4]:.1f}, "
+                     f"z {bx[2]:.1f}..{bx[5]:.1f}")
+    folder = OUT / v["key"]
+    (folder / "PARTS.md").write_text((folder / "PARTS.md").read_text() + "\n".join(lines) + "\n")
+    return bad, hits
+
+
+def main(check=True):
     for v in (variant_19(), variant_10("orig"), variant_10("deep")):
         world, rows = run_variant(v)
         scenes(v, world)
         print(v["key"], "->", ", ".join(f"{p.name}:{p.flat_size[0]:.0f}x{p.flat_size[1]:.0f}" for p in rows))
+        if check:
+            bad, hits = fit_report(v, world)
+            print(f"  holes off plate: {bad or 'none'}")
+            print(f"  clashes: {len(hits) if hits else 'none'}")
+            for a, b, vol, bx in hits:
+                print(f"    {a} x {b}: {vol:.1f} mm3  x {bx[0]:.1f}..{bx[3]:.1f} y {bx[1]:.1f}..{bx[4]:.1f} "
+                      f"z {bx[2]:.1f}..{bx[5]:.1f}")
     print("done")
 
 
 if __name__ == "__main__":
-    main()
+    main(check="--no-check" not in sys.argv)

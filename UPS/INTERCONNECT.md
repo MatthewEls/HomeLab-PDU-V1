@@ -301,7 +301,16 @@ gives up three more GPIO, and the budget still fits.
 3. CTRL schematic.
 4. BANK, IO, DC, FRONT; SPDU last (it's the least risky).
 
-**Fit check (CAD, 2026-11-16):**
+**Fit check with the routed boards (CAD, 2026-11-17):** board outlines, holes and part envelopes now come
+straight from the `.kicad_pcb` files (`CAD/kicad_boards.py` → `boards_kicad.json`). `sheetmetal_case.py`
+checks every board hole lands on a plate and every part against every other part and the sheet metal.
+- **19" 2U:** 0 clashes, all holes on their plates. CTRL stands upside-down facing +X at x 89.5 on one
+  bracket; RJ45 cut-out 14.0 × 16.6 at (96.25, 71.5). BANK turned 180°. Barrel-jack rows moved to y 59.5/77.5.
+- **10" deep:** 0 clashes, all holes on their plates. PWR starts at zr+115, CTRL at x 100.
+- **10" original (230.5):** 27 clashes. PWR (150) and CTRL (110) overlap by 56 mm in the right-hand
+  column, on top of the pack/BANK problem below. **Recommendation: make every 10" 300 mm deep.**
+
+**Earlier fit check (CAD, 2026-11-16):**
 - **19" 2U and 10" deep:** the shared boards are placed (PWR, CTRL, BANK, plus IO/DC/PD140 on the
   19"). No board touches another board or any case part. All board standoff and bracket holes are
   generated into the shelf and floor flat patterns.

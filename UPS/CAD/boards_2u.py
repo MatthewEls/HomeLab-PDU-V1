@@ -1,108 +1,207 @@
 """
-Board envelopes and placements for the 2U chassis, from UPS/INTERCONNECT.md (one parts kit everywhere).
+The routed boards (UPS/PCB/*) placed in the 2U chassis. One parts kit everywhere (UPS/INTERCONNECT.md).
 
-Each placement returns render parts and the mounting holes it needs in the sheet metal:
-holes["shelf"] / holes["floor"] are world (x, z) points for PEM SO-M3 standoffs (or the M3 holes of a
-right-angle PCB bracket for the standing CTRL board).
+Outlines, mounting holes, cut-outs and component envelopes come from the KiCad files, via
+boards_kicad.json (regenerate with `/usr/bin/python3 UPS/CAD/kicad_boards.py`). Each component is its
+courtyard box at a datasheet height; parts under 2 mm are left out.
 
-Board targets (mm): PWR 54 x 130, CTRL 38 x 70 (stands on two right-angle brackets), BANK 54 x 100.
-IO, DC and PD140 keep the sizes in INTERCONNECT.md.
+Board frame (KiCad): origin top-left, x right, y down, seen from the component (top) side.
+A flat board is placed with `rot` (0/90/180/270, a proper rotation seen from above, never a mirror):
+    rot   0: X = x0 + bx,      Z = z0 + by          rot 180: X = x0 + W - bx, Z = z0 + H - by
+    rot  90: X = x0 + by,      Z = z0 + W - bx      rot 270: X = x0 + H - by, Z = z0 + bx
+(World: X across, Y up, Z depth with +Z to the front; seen from above, +Z is "down" like KiCad's y.)
+
+Each placement returns render parts and the mounting holes it needs in the sheet metal, world (x, z)
+points for PEM SO-M3 standoffs or the M3 hole of a right-angle bracket foot.
+
+Board sizes (mm): PWR 54 x 150, CTRL 39 x 110 (standing), BANK 54 x 100, IO 191 x 49, DC 70 x 74,
+FRONT-L 30 x 81 (parallel to the front panel), FRONT-U 24 x 20 (horizontal, on an L-bracket).
 """
-from build123d import Align, Cylinder, Pos, Rot
+import json
+from pathlib import Path
 
-from ups_cad import box
+from build123d import Align, Compound, Cylinder, Pos, Rot
 
-STANDOFF = 5.0          # PEM SO-M3-5 under every horizontal board
+from ups_cad import box, cyl_z
+
+KICAD = json.loads((Path(__file__).resolve().parent / "boards_kicad.json").read_text())
+STANDOFF = 5.0          # PEM SO-M3-5 under every flat board
 T_PCB = 1.6
-SIZE = {"PWR": (54.0, 130.0), "CTRL": (38.0, 70.0), "BANK": (54.0, 100.0)}
+T_BRK = 1.5             # bracket sheet
+SIZE = {"PWR": tuple(KICAD["pwr"]["size"]), "CTRL": tuple(reversed(KICAD["ctrl"]["size"])),
+        "BANK": tuple(KICAD["bank"]["size"]), "IO": tuple(KICAD["io"]["size"]), "DC": tuple(KICAD["dc"]["size"]),
+        "FRONT_L": tuple(KICAD["front_l"]["size"]), "FRONT_U": tuple(KICAD["front_u"]["size"])}
 
 
 def _add(parts, key, shape):
-    parts[key] = shape if key not in parts else parts[key] + shape
+    parts.setdefault(key, []).append(shape)
+
+
+def _close(parts):
+    return {k: (v[0] if len(v) == 1 else Compound(children=v)) for k, v in parts.items()}
 
 
 def _corner_holes(x0, z0, x1, z1, inset=4.0):
     return [(x0 + inset, z0 + inset), (x1 - inset, z0 + inset), (x0 + inset, z1 - inset), (x1 - inset, z1 - inset)]
 
 
-def horizontal(tag, x0, z0, x1, z1, y_base, comps):
-    """A flat board on standoffs. comps: (style, u0, v0, u1, v1, h) in board coords from (x0, z0)."""
+def _rot(rot, W, H):
+    """Board (bx, by) -> world offset (dx, dz), and the placed extent (along X, along Z)."""
+    f = {0: lambda bx, by: (bx, by), 90: lambda bx, by: (by, W - bx),
+         180: lambda bx, by: (W - bx, H - by), 270: lambda bx, by: (H - by, bx)}[rot]
+    return f, ((W, H) if rot in (0, 180) else (H, W))
+
+
+def flat(key, tag, x0, z0, y_base, rot=0, standoff=STANDOFF):
+    """A KiCad board lying flat (component side up) on standoffs. x0, z0: the placed board's min corner.
+    Returns (parts, holes) with holes as world (x, z)."""
+    kb = KICAD[key]
+    W, H = kb["size"]
+    f, (ex, ez) = _rot(rot, W, H)
+    yb = y_base + standoff
     parts = {}
-    yb = y_base + STANDOFF
-    parts[f"pcb@{tag}"] = box(x0, yb, z0, x1, yb + T_PCB, z1)
-    for (st, u0, v0, u1, v1, h) in comps:
-        _add(parts, f"{st}@{tag}", box(x0 + u0, yb + T_PCB, z0 + v0, x0 + u1, yb + T_PCB + h, z0 + v1))
-    for (hx, hz) in _corner_holes(x0, z0, x1, z1):
-        so = Pos(hx, y_base, hz) * Rot(-90, 0, 0) * Cylinder(2.5, STANDOFF, align=(Align.CENTER, Align.CENTER, Align.MIN))
-        _add(parts, f"comp_metal@{tag}_so", so)
-    return parts, _corner_holes(x0, z0, x1, z1)
-
-
-def pwr(x0, z0, y_base, along="z"):
-    """PWR: LTC4370 + 2 FET pairs (PSU A/B), BQ25822 4-FET stage + 17 mm inductor, LM5069 + INA228,
-    bulk caps, six M4 power terminals (PSU A, PSU B, BAT, BUS_SW, GND x2)."""
-    w, l = SIZE["PWR"]
-    comps = [("comp_inductor", 18, 50, 36, 68, 11),
-             ("comp_black", 4, 50, 14, 58, 1.2), ("comp_black", 40, 50, 50, 58, 1.2),
-             ("comp_black", 4, 60, 14, 68, 1.2), ("comp_black", 40, 60, 50, 68, 1.2),          # BQ25822 FETs
-             ("comp_black", 6, 18, 16, 26, 1.2), ("comp_black", 38, 18, 48, 26, 1.2),
-             ("comp_black", 6, 28, 16, 36, 1.2), ("comp_black", 38, 28, 48, 36, 1.2),          # LTC4370 FETs
-             ("comp_black", 20, 88, 34, 98, 1.2),                                               # LM5069 FET
-             ("comp_cap", 6, 74, 16, 84, 16), ("comp_cap", 20, 74, 30, 84, 16),
-             ("comp_cap", 34, 74, 44, 84, 16), ("comp_cap", 6, 104, 16, 114, 16),               # bulk caps
-             ("comp_metal", 3, 3, 11, 11, 7), ("comp_metal", 43, 3, 51, 11, 7),                 # PSU A / B in
-             ("comp_metal", 3, 119, 11, 127, 7), ("comp_metal", 23, 119, 31, 127, 7),          # BAT, BUS_SW
-             ("comp_metal", 43, 119, 51, 127, 7), ("comp_metal", 23, 3, 31, 11, 7),            # GND x2
-             ("bms_hdr", 40, 100, 52, 114, 4.3)]                                                # JST-GH to CTRL
-    if along == "x":                                       # rotate the layout 90 deg: u -> z, v -> x
-        comps = [(s, v0, u0, v1, u1, h) for (s, u0, v0, u1, v1, h) in comps]
-        return horizontal("pwr", x0, z0, x0 + l, z0 + w, y_base, comps)
-    return horizontal("pwr", x0, z0, x0 + w, z0 + l, y_base, comps)
-
-
-def bank(x0, z0, y_base, along="z"):
-    """BANK: BQ76942 + discharge ideal diode + charge limiter FETs, ESP32-S3-MINI-1, CAN, cell taps (XH-7),
-    three M4 terminals (PACK+, PACK-, BUS), fan headers."""
-    w, l = SIZE["BANK"]
-    comps = [("comp_black", 6, 6, 16, 14, 1.2), ("comp_black", 20, 6, 30, 14, 1.2), ("comp_black", 34, 6, 44, 14, 1.2),
-             ("comp_black", 6, 18, 16, 26, 1.2), ("comp_black", 20, 18, 30, 26, 1.2),
-             ("comp_metal", 30, 40, 45.4, 60.5, 2.4),                                           # ESP32-S3-MINI-1
-             ("comp_black", 8, 44, 18, 52, 1.2),                                                # BQ76942
-             ("bms_hdr", 4, 70, 24, 76, 9.8),                                                   # JST-XH 7 cell taps
-             ("bms_hdr", 30, 70, 50, 76, 4.3), ("bms_hdr", 4, 84, 16, 90, 11), ("bms_hdr", 20, 84, 32, 90, 11),
-             ("comp_metal", 3, 92, 11, 100, 7), ("comp_metal", 23, 92, 31, 100, 7), ("comp_metal", 43, 92, 51, 100, 7)]
-    if along == "x":
-        comps = [(s, v0, u0, v1, u1, h) for (s, u0, v0, u1, v1, h) in comps]
-        return horizontal("bank", x0, z0, x0 + l, z0 + w, y_base, comps)
-    return horizontal("bank", x0, z0, x0 + w, z0 + l, y_base, comps)
-
-
-def ctrl_standing(x_board, z_rear, y_base, rj45_y, facing=-1):
-    """CTRL standing on edge (board plane YZ at x_board, parts towards `facing` X), held by two right-angle
-    brackets on the plane below. RJ45 magjack at its rear edge. Returns parts, bracket holes (x, z)."""
-    h, l = SIZE["CTRL"]
-    parts = {}
-    xb0, xb1 = (x_board, x_board + T_PCB) if facing < 0 else (x_board - T_PCB, x_board)
-    yb = y_base + 2.0
-    parts["pcb@ctrl"] = box(xb0, yb, z_rear, xb1, yb + h, z_rear + l)
-    xs = xb0 if facing < 0 else xb1
-
-    def comp(st, y0, z0, y1, z1, d):
-        xa, xc = (xs - d, xs) if facing < 0 else (xs, xs + d)
-        _add(parts, f"{st}@ctrl", box(xa, y0, z0, xc, y1, z1))
-    comp("comp_metal", rj45_y - 6.8, z_rear, rj45_y + 6.8, z_rear + 21, 16)       # RJ45 magjack
-    comp("comp_metal", yb + 10, z_rear + 30, yb + 35.5, z_rear + 48, 3.1)          # ESP32-S3-WROOM-1
-    comp("comp_black", yb + 3, z_rear + 30, yb + 9, z_rear + 36, 1.0)              # W5500
-    comp("bms_hdr", yb + 3, z_rear + 52, yb + 24, z_rear + 57, 4.3)                # JST-GH 15 (PWR)
-    comp("bms_hdr", yb + 26, z_rear + 52, yb + 38, z_rear + 57, 4.3)               # JST-GH 8
-    comp("bms_hdr", yb + 3, z_rear + 60, yb + 24, z_rear + 65, 4.3)                # JST-GH 15 (FRONT)
-    comp("bms_hdr", yb + 26, z_rear + 60, yb + 38, z_rear + 65, 4.3)               # JST-GH 6 (CAN)
+    _add(parts, f"pcb@{tag}", box(x0, yb, z0, x0 + ex, yb + T_PCB, z0 + ez))
+    for c in kb["comps"]:
+        u0, v0, u1, v1 = c["box"]
+        (a0, b0), (a1, b1) = f(u0, v0), f(u1, v1)
+        y0, y1 = (yb + T_PCB, yb + T_PCB + c["h"]) if c["side"] == "F" else (yb - c["h"], yb)
+        _add(parts, f"{c['style']}@{tag}", box(x0 + min(a0, a1), y0, z0 + min(b0, b1), x0 + max(a0, a1), y1, z0 + max(b0, b1)))
     holes = []
-    for zc in (z_rear + 15, z_rear + l - 10):                                       # right-angle brackets
-        xa, xc = (xb0 - 10, xb0) if facing < 0 else (xb1, xb1 + 10)
-        _add(parts, "comp_metal@ctrl_brk", box(xa, y_base, zc - 3.5, xc, yb + 10, zc + 3.5))
-        holes.append(((xa + xc) / 2, zc))
-    return parts, holes
+    for (hx, hy) in kb["holes"]:
+        dx, dz = f(hx, hy)
+        holes.append((x0 + dx, z0 + dz))
+        so = Pos(x0 + dx, y_base, z0 + dz) * Rot(-90, 0, 0) * Cylinder(2.5, standoff, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        _add(parts, f"comp_metal@{tag}_so", so)
+    return _close(parts), holes
+
+
+def pwr(x0, z0, y_base, rot=0):
+    """PWR, 54 x 150. M4 terminals: PSU A+ | GND | PSU B+ at the y = 0 end, BAT+ | BUS_SW+ | GND at y = 150."""
+    return flat("pwr", "pwr", x0, z0, y_base, rot)
+
+
+def bank(x0, z0, y_base, rot=0):
+    """BANK, 54 x 100. Four M4 terminals (PACK+ | PACK- | BUS- | BUS+) in a row at y = 15."""
+    return flat("bank", "bank", x0, z0, y_base, rot)
+
+
+def io(x0, z0, y_base):
+    """IO, 191 x 49, rear edge (y = 0) at z0. USB-A stacks at board x 111.5 / 128 / 144.5."""
+    return flat("io", "io", x0, z0, y_base, 0)
+
+
+def dc(x0, z0, y_base, rot=180):
+    """DC, 70 x 74. Harness edge (y = 74: jacks + 24 V Micro-Fits) towards the rear with rot 180."""
+    return flat("dc", "dc", x0, z0, y_base, rot)
+
+
+# ---------------------------------------------------------------- CTRL (standing)
+CTRL_GAP = 2.0          # board bottom edge above the plane it stands on (the bracket foot passes under it)
+
+
+def _ctrl_map(x_board, z_rear, y_base, facing):
+    """CTRL board (bx, by) -> world (z, y). x = 0 is the rear edge (RJ45 opening). The component side faces
+    `facing` X. A proper placement puts layout y = 0 (the top edge) at the top only when the parts face -X;
+    facing +X the board stands upside down (layout top edge on the shelf)."""
+    h = SIZE["CTRL"][0]
+    yb = y_base + CTRL_GAP
+    if facing < 0:
+        return lambda bx, by: (z_rear + bx, yb + h - by)
+    return lambda bx, by: (z_rear + bx, yb + by)
+
+
+def ctrl_rj45(x_board, y_base, facing):
+    """World (x, y) of the RJ45 opening centre and the panel cut-out (w along X, h along Y)."""
+    j = next(c for c in KICAD["ctrl"]["comps"] if c["fp"].startswith("RJ45"))
+    m = _ctrl_map(x_board, 0.0, y_base, facing)
+    _, y0 = m(0, j["box"][1])
+    _, y1 = m(0, j["box"][3])
+    return x_board + facing * j["h"] / 2, (y0 + y1) / 2, (j["h"] + 0.5, abs(y1 - y0) + 0.5)
+
+
+def ctrl_standing(x_board, z_rear, y_base, facing=-1):
+    """CTRL on edge, board plane YZ, component side at x = x_board facing `facing` X, rear edge at z_rear.
+    One right-angle bracket at the front end takes both M3 holes (board x 105.5): its leg is on the back of
+    the board, its foot runs under the board's bottom edge to the component side. RJ45 at the rear edge
+    locates the board in the panel cut-out. Returns (parts, bracket foot holes as world (x, z))."""
+    kb = KICAD["ctrl"]
+    h, l = SIZE["CTRL"]
+    m = _ctrl_map(x_board, z_rear, y_base, facing)
+    yb = y_base + CTRL_GAP
+    xb0, xb1 = (x_board, x_board + T_PCB) if facing < 0 else (x_board - T_PCB, x_board)
+    xs, xback = (xb0, xb1) if facing < 0 else (xb1, xb0)
+    parts = {}
+    _add(parts, "pcb@ctrl", box(xb0, yb, z_rear, xb1, yb + h, z_rear + l))
+    for c in kb["comps"]:
+        (za, ya), (zb, yb_) = m(c["box"][0], c["box"][1]), m(c["box"][2], c["box"][3])
+        xa, xc = (xs - c["h"], xs) if facing < 0 else (xs, xs + c["h"])
+        _add(parts, f"{c['style']}@ctrl", box(xa, min(ya, yb_), min(za, zb), xc, max(ya, yb_), max(za, zb)))
+    zc = z_rear + kb["holes"][0][0]
+    ys = [m(hx, hy)[1] for hx, hy in kb["holes"]]
+    xl0, xl1 = (xback, xback + T_BRK) if facing < 0 else (xback - T_BRK, xback)
+    leg = box(xl0, y_base, zc - 4.5, xl1, max(ys) + 4.5, zc + 4.5)
+    xf = (xl1 - 14.0, xl1) if facing < 0 else (xl0, xl0 + 14.0)
+    foot = box(xf[0], y_base, zc - 4.5, xf[1], y_base + T_BRK, zc + 4.5)
+    _add(parts, "comp_metal@ctrl_brk", leg + foot)
+    x_hole = (xf[0] + 4.5) if facing < 0 else (xf[1] - 4.5)
+    return _close(parts), [(x_hole, zc)]
+
+
+# ---------------------------------------------------------------- FRONT boards
+FRONT_GAP = 3.0         # FRONT-L panel side 3 mm behind the panel's inner face (LED light-pipe length)
+
+
+def front_left(x_right, z_panel, y_top=83.0, tab=None, t_tab=1.5):
+    """FRONT-L parallel to the front panel (inner face at z_panel), seen from the rear as in the layout:
+    panel x = x_right - bx, y = y_top - by (x_right = -188 on the 19", -75 on the 10"). Panel side = B.Cu.
+    Returns (parts, panel holes as (x, y)); the holes take PEM SO-M3-3 standoffs, except `tab` (x, y): that hole
+    sits on a tray front tab (t_tab thick) whose panel stud carries the board on a spacer instead."""
+    kb = KICAD["front_l"]
+    W, H = kb["size"]
+    zb1 = z_panel - FRONT_GAP
+    zb0 = zb1 - T_PCB
+    pcb = box(x_right - W, y_top - H, zb0, x_right, y_top, zb1)
+    for (cx, cy, r) in kb["cutouts"]:
+        pcb -= cyl_z(x_right - cx, y_top - cy, r, zb0 - 1, zb1 + 1)
+    parts = {}
+    _add(parts, "pcb@frontl", pcb)
+    for c in kb["comps"]:
+        u0, v0, u1, v1 = c["box"]
+        z0, z1 = (zb0 - c["h"], zb0) if c["side"] == "F" else (zb1, zb1 + c["h"])
+        _add(parts, f"{c['style']}@frontl", box(x_right - u1, y_top - v1, z0, x_right - u0, y_top - v0, z1))
+    holes = [(x_right - hx, y_top - hy) for (hx, hy) in kb["holes"]]
+    for (hx, hy) in holes:
+        zs = z_panel - t_tab if tab is not None and abs(hx - tab[0]) < 0.01 and abs(hy - tab[1]) < 0.01 else z_panel
+        _add(parts, "comp_metal@frontl_so", cyl_z(hx, hy, 2.5, zb1, zs))
+    return _close(parts), holes
+
+
+def front_usb(x_left, z_panel, y_pcb_top=41.4, spacer=3.0):
+    """FRONT-U lying flat, component side up, USB-C on the panel edge (layout y = 0), PCB top at y_pcb_top
+    (USB-C centre ~1.6 above it). Held at its two rear M3 holes on 3 mm spacers by a 1.5 mm L-bracket whose
+    upright is fixed to the panel on two PEM FH-M3 studs. Returns (parts, panel stud holes as (x, y))."""
+    kb = KICAD["front_u"]
+    W, H = kb["size"]
+    z0 = z_panel - 0.75 - H                            # courtyard of the receptacle mouth stays off the panel
+    f, _ = _rot(180, W, H)
+    yb = y_pcb_top - T_PCB
+    parts = {}
+    _add(parts, "pcb@frontu", box(x_left, yb, z0, x_left + W, y_pcb_top, z0 + H))
+    for c in kb["comps"]:
+        (a0, b0), (a1, b1) = f(c["box"][0], c["box"][1]), f(c["box"][2], c["box"][3])
+        y0, y1 = (y_pcb_top, y_pcb_top + c["h"]) if c["side"] == "F" else (yb - c["h"], yb)
+        _add(parts, f"{c['style']}@frontu", box(x_left + min(a0, a1), y0, z0 + min(b0, b1), x_left + max(a0, a1), y1, z0 + max(b0, b1)))
+    yt = yb - spacer                                   # bracket top
+    zh = min(z0 + f(hx, hy)[1] for hx, hy in kb["holes"])
+    brk = box(x_left, yt - T_BRK, zh - 4.0, x_left + W, yt, z_panel)                    # under the board
+    brk += box(x_left, yt - 12.0, z_panel - T_BRK, x_left + W, yt, z_panel)              # upright on the panel
+    _add(parts, "comp_metal@frontu_brk", brk)
+    for (hx, hy) in kb["holes"]:
+        dx, dz = f(hx, hy)
+        _add(parts, "comp_metal@frontu_so",
+             Pos(x_left + dx, yt, z0 + dz) * Rot(-90, 0, 0) * Cylinder(2.5, spacer, align=(Align.CENTER, Align.CENTER, Align.MIN)))
+    studs = [(x_left + 6.0, yt - 6.0), (x_left + W - 6.0, yt - 6.0)]
+    return _close(parts), studs
 
 
 def breaker(x, y, z_panel, depth=30.0):

@@ -62,6 +62,18 @@ def _cap_10x10(x, y):
 
 
 # ---------------------------------------------------------------- his PDU board
+# His frame (KiCad, y up): board x 51.8..141.8, y -168.3..-38.3. Read from UPS/PCB/spdu/spdu.kicad_pcb (his outline,
+# board origin = (51.8, -38.3), y flipped): four M3 holes, and a 3.2 mm wide side slot 3.6 deep in each long edge
+# at y -156.95 (a 2 mm straight run plus the R 1.6 end).
+SPDU_HOLES = ((116.73, -47.38), (116.73, -99.38), (76.88, -47.38), (76.88, -99.38))
+SPDU_SLOT_Y, SPDU_SLOT_W, SPDU_SLOT_D = -156.95, 3.2, 3.6
+
+
+def his_to_world(hx, hy, x_left, z_pd_edge):
+    """A point in his frame -> world (x, z), with the board placed by board_to_world()."""
+    return x_left + 141.8 - hx, z_pd_edge + 168.3 + hy
+
+
 def his_pdu_board(smart=False):
     """Board coordinates: x 51.8..141.8, y -168.3..-38.3 (his KiCad frame), board top at z = 1.6.
     The PD-module edge is y = -168.3."""
@@ -72,10 +84,13 @@ def his_pdu_board(smart=False):
     # outline: his Edge_Cuts
     b = box(51.8, -168.3, 0, 141.8, -38.3, 1.6)
     b = fillet(b.edges().filter_by(Axis.Z), 2.0)
-    for x in (51.8, 141.8):
-        b -= Pos(x, -156.95, -1) * Cylinder(1.6, 4, align=(Align.CENTER, Align.CENTER, Align.MIN))
-    for (hx, hy) in ((56, -42.5), (137.6, -42.5), (56, -150), (137.6, -150)):   # mounting holes (approx.)
-        b -= Pos(hx, hy, -1) * Cylinder(1.7, 4, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    r = SPDU_SLOT_W / 2
+    for x, d in ((51.8, 1), (141.8, -1)):                                      # side slots, 3.6 deep
+        xe = x + d * (SPDU_SLOT_D - r)
+        b -= box(min(x, xe) - (0.1 if d > 0 else 0), SPDU_SLOT_Y - r, -1, max(x, xe) + (0.1 if d < 0 else 0), SPDU_SLOT_Y + r, 4)
+        b -= Pos(xe, SPDU_SLOT_Y, -1) * Cylinder(r, 5, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    for (hx, hy) in SPDU_HOLES:                                                # M3 mounting holes
+        b -= Pos(hx, hy, -1) * Cylinder(1.6, 4, align=(Align.CENTER, Align.CENTER, Align.MIN))
     out["pcb"].append(b)
     for ref, (x, y, rot, fp) in pos.items():
         if smart and ref in ("Q1", "R2", "R3", "R4", "D7", "C4") + ("F2", "F3", "F4", "F5", "F6"):
