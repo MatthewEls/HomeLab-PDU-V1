@@ -325,6 +325,13 @@ checks every board hole lands on a plate and every part against every other part
   - The same problem hits the 10" expansion bank in his 230.5mm shell now that the 10mm fans are dropped.
   - **Decision needed.**
 
+**Decisions (2026-11-17):**
+- **10" depth:** every 10" is the 300 mm deep chassis (Matthew had no preference, so the recommendation stands).
+  The 230.5 mm "original" variant is dropped: it can't hold PWR + CTRL + the pack + BANK.
+- **USB-A:** keep the XDUF-0426 stacks and cap each port at 2.0 A in firmware.
+- **Rear high-power USB-C:** 100 W instead of 140 W. No PD140 board and no H11 harness; IO port 1 becomes
+  a 100 W channel (20 V / 5 A). The IO change is in progress; until it lands, PD140/H11 references below are stale.
+
 **Open (⚠):**
 - Mean Well CN100 mating connector.
 - The Waveshare 4.3" RS-485/power header.
