@@ -165,6 +165,45 @@ def _route(self, base):
 
 pcbgen.Builder.route = _route
 
+# ----------------------------------------------------------------------------- 5. power pours connect pads solidly
+_orig_zones_fn = pcbgen.Builder.zones
+
+
+def _zones_solid(self, key="ZONES"):
+    before = set(id(z) for z in self.board.Zones())
+    r = _orig_zones_fn(self, key)
+    if key == "ZONES_AFTER":
+        for z in self.board.Zones():
+            if id(z) not in before and not z.GetIsRuleArea() and z.GetAssignedPriority() > 0:
+                z.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
+    return r
+
+
+pcbgen.Builder.zones = _zones_solid
+
+
+# ----------------------------------------------------------------------------- 4. finer default rules (layout DEFAULT_CLASS)
+_orig_rules = pcbgen.Builder.rules
+
+
+def _rules(self):
+    _orig_rules(self)
+    spec = getattr(self.L, "DEFAULT_CLASS", None)
+    if spec:
+        ds = self.board.GetDesignSettings()
+        ds.m_TrackMinWidth = MM(min(0.127, spec["width"]))
+        ds.m_MinClearance = MM(min(0.127, spec["clearance"]))
+        ds.m_ViasMinSize = MM(min(0.45, spec["via"]))
+        d = ds.m_NetSettings.GetDefaultNetclass()
+        d.SetTrackWidth(MM(spec["width"]))
+        d.SetClearance(MM(spec["clearance"]))
+        d.SetViaDiameter(MM(spec["via"]))
+        d.SetViaDrill(MM(spec["drill"]))
+        ds.m_NetSettings.RecomputeEffectiveNetclasses()
+
+
+pcbgen.Builder.rules = _rules
+
 if __name__ == "__main__":
     if "--no-route" in sys.argv:          # still draw the power copper so the placement can be reviewed
         _orig_zones = pcbgen.Builder.zones

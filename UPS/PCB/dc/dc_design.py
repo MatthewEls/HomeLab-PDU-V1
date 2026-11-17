@@ -380,13 +380,13 @@ def build():
         u = d.part("dc:TPS16630PWP", "U", f"TPS16630PWPR ({p})", FP["EFUSE_B"], lcsc="C1849461", block="PORTS",
                    Datasheet=DS["TPS1663"])
         u.conn({"IN": rail, "P_IN": rail, "OUT": out, "UVLO": "NRST", "OVP": f"OV_{p}", "dVdT": f"DVDT_{p}",
-                "ILIM": f"ILIM_{p}", "IMON": f"IMON_{p}", "FLT": f"FLT_{p}", "SHDN": f"SHDN_{p}", "GND": "GND", "EP": "GND"})
+                "ILIM": f"EILIM_{p}", "IMON": f"IMON_{p}", "FLT": f"FLT_{p}", "SHDN": f"SHDN_{p}", "GND": "GND", "EP": "GND"})
         u.NC("MODE", "PGOOD", "4", "5", "17")                   # MODE open = latch off after a fault
         C("100nF/100V", rail, "GND", size="0603", block="PORTS")
         R(rovp, rail, f"OV_{p}", size="0603", block="PORTS")
         R("10k", f"OV_{p}", "GND", block="PORTS")
         C("22nF", f"DVDT_{p}", "GND", block="PORTS")
-        R(rlim, f"ILIM_{p}", "GND", block="PORTS")
+        R(rlim, f"EILIM_{p}", "GND", block="PORTS")
         R(rimon, f"IMON_{p}", "GND", block="PORTS")
         C("1nF", f"IMON_{p}", "GND", block="PORTS")
         d.part("Device:D_Schottky", "D", "SS110 (out clamp)", FP["SMA"], lcsc="C2482", block="PORTS").conn(A="GND", K=out)

@@ -546,10 +546,11 @@ Origin top-left; the bottom edge is the harness edge.
 | Bottom edge | J3 (H12, 2×6, pin 1 at 12, 63.5), J1 (H5, 2×2, pin 1 at 52, 63.5) | THT, vertical |
 | Left edge | J2 (H8 GH8 to CTRL) at (3.6, 40) | |
 | Top-left: 53.5V boost | Q1 (TO-252, leads left, drain tab right), L3 to its right (pad 2 = SW on the tab), D5 (SMC) straight below the tab (A up, K down), R55 below Q1's source lead, C46–C51 + C53 under D5's cathode, U7 above Q1's gate | Hot loop Q1 tab → D5 → C46–C51 → GND → R55 → Q1 source fits in about 12 × 15mm. NTC TH1 between Q1 and D5 |
-| Middle-left: 12V buck | U6 (HSOP-8), L2, Cin C29/C30 under U6, Cout C34–C37 right of L2 | |
+| Middle-left: 12V buck | U6 (HSOP-8), L2, Cin C29/C30 under U6, Cout C34–C37 right of L2 (GND pads via-in-pad to In1) | |
 | Top-right: AUX1, then AUX2 below | Cin column (4 × 10µF) at x = 33 → HS FET over LS FET (both rot 90: drain tab up, sources down) → L4/L5 → U8/U9 → VOUT caps → 10mΩ shunt | NTC TH2 between the two stages |
 | Right column: input | J1 → F1 → D1 → U1 (input eFuse, rot 90: IN pins face F1, OUT pins face C5) → C5 / D2 / C6, C7 | |
-| Back | Port eFuses rot 180 (IN pins right, OUT pins left with the SS110 clamp beside them). Row A (y 44.5): DC2, DC3, DC4. Row B (y 54, next to J3): DC1, AUX1, AUX2. Then the ADCs, TCA9535 (under the AUX section) and the logic buck | No through-hole via array in the port eFuse footprint, so no vias land under front parts |
+| Lower middle (front) | TCA9535 at (47.5, 53), the +53V OVP resistors and HF caps of the 53.5V eFuses (R81/C94, R85/C98), C101 | |
+| Back | Port eFuses rot 180 (IN pins right, OUT pins left with the SS110 clamp beside them), in columns at x = 10.0 / 24.25 / 38.5 (14.25mm pitch, which leaves a routing channel beside every IN side). Row A (y 44.5): DC2, DC3, DC4. Row B (y 54, next to J3): DC1, AUX1, AUX2. Each eFuse's OVP/ILIM/IMON/dVdT parts sit next to it. The two ADC128D818 are at x = 50.6, the 53.5V feedback divider + JP1 + the VS_53V divider top are next to the +53V vias at (20.4 / 21.8, 24.6), and the 3.3V logic buck is under the 12V buck | No through-hole via array in the port eFuse footprint, so no vias land under front parts |
 
 ### Net classes and creepage
 
@@ -557,7 +558,8 @@ Origin top-left; the bottom edge is the harness edge.
 |---|---|---|
 | **HV** | +53V, SW_B, PORT_DC3/4, FB_B_TAP | 0.4mm / **0.6mm**. IPC-2221B B2 (external, uncoated, 51–100V) is 0.6mm. |
 | Power | +24V_IN, +24V_F, +12V, PORT_DC1/2, PORT_AUX*, SW_12V, RS_B | 0.5mm / 0.2mm |
-| Supply | +24V_P, +24V_DC, +3V3, GND, VO_*, VAUX*, SW1_*, SW2_* | 0.25mm / 0.15mm. These nets reach 0.25mm pins (TPS55288 VIN/ISN/SW, LM5155 BIAS), so they route narrow. The locked copper and pours carry the current. |
+| Supply | +24V_P, +24V_DC, +3V3, GND, VO_*, VAUX*, SW1_*, SW2_* | 0.25mm / 0.13mm, via 0.5/0.25mm. These nets reach 0.25mm pins (TPS55288 VIN/ISN/SW, LM5155 BIAS), so they route narrow. The locked copper and pours carry the current. |
+| Default (signals) | everything else | **0.15mm / 0.13mm, via 0.5/0.25mm** (set by `DEFAULT_CLASS` in the layout, applied by `pcbgen_local.py`). pcbgen's 0.2/0.15/0.6 defaults left 20–40 connections unrouted on this board; JLC 4-layer allows 0.1mm track/space and 0.45/0.2mm vias. |
 
 **HV exceptions (`dc.kicad_dru`):**
 - HV pads use 0.15mm, set by the TPS16630 HTSSOP pitch (a TI 60V part).
@@ -574,20 +576,22 @@ plus the pours that are added after routing.
 | J1 → F1 (+24V_IN) | 6A | 2.0mm on F.Cu **and** B.Cu, plus F.Cu pour | 21A/mm² |
 | F1 → U1 IN (+24V_F) | 6A | 1.5mm inside a 9 × 4.8mm F.Cu pour | ≤ 29A/mm² |
 | U1 OUT → C5 / C6 (+24V_P) | 6A | 1.5mm inside a 3.9 × 6.3mm pour, then 2 vias | ≤ 29A/mm² |
-| +24V_P trunk to the converters | ≤ 6A | **In2 2.5mm** from U1 to (57.6, 21), then along x = 31.05 (y 4–30). F.Cu 0.8mm spine with vias every 5mm. 1.5mm stubs to the HS drains, 2.0mm to L3 | 69A/mm² on 1oz In2 at the full 6A (short; split three ways at the spine) |
+| +24V_P trunk to the converters | ≤ 6A (≈ 4.5A at the 100W budget) | **In2 2.0mm** from U1 up x = 57.85 to y 21, then 2.5mm west to the spine at x = 31.05 (In2 2.5mm, y 4–30). F.Cu 0.8mm spine on top, with vias every 5mm. 1.5mm stubs to the HS drains, 2.0mm to L3 | 64A/mm² on 1oz at 4.5A. The trunk was narrowed from 2.5mm to clear a TPS55288 GND via. |
 | Boost SW node (L3 → Q1 tab) | 4A rms | 4.0mm | 14A/mm² |
 | Q1 source → R55 | 3A rms | 1.5mm | 29A/mm² |
 | Boost output (+53V) | 1.5A | F.Cu pour 20 × 8mm | negligible |
 | +53V → DC3/DC4 eFuses | 3A (2 × 1.5A) | In2 1.5mm, 2 vias at the pour, 1 via per eFuse | 57A/mm² (1oz) |
 | +12V → DC1/DC2 eFuses | 3A | F.Cu 1.5mm L2 → via, then In2 1.5mm | 57A/mm² (1oz) |
 | AUX SW1 (HS sources → LS tab → inductor) | ≤ 6.4A | 2.5mm F.Cu | 37A/mm² |
+| AUX high-side gate (DR1H → HS gate) | gate pulses | 0.25mm, locked, run above the inductor pads under the inductor body | |
 | AUX SW2 (inductor → TPS55288 pad 25) | ≤ 6.4A | 3 vias in the inductor pad, B.Cu 1.5mm, then 0.45mm into two 0.45/0.2mm vias in pad 25 (plus pin 21) | **neck**: see open item 4 |
 | VO_AUX1/2 (TPS55288 VOUT → caps → shunt) | ≤ 5A | Two 0.45/0.2mm vias in pad 26, plus F.Cu pours over pins 11/12, the output caps and the shunt | pours ≥ 3mm |
 | VAUX1 → AUX1 eFuse | 5A | F.Cu 2.0mm → 2 vias, then **In2 2.5mm** down the right edge and along y = 58.6, then 1 via | 57A/mm² (1oz) |
 | VAUX2 → AUX2 eFuse | 5A | 2 vias in C85's pad, then **In2 2.0mm** | 71A/mm² (1oz) |
-| AUX1/AUX2 eFuse → J3 | 5A | B.Cu 1.2mm between the clamp and the eFuse pins, then 1.2mm to J3 | 60A/mm² over about 8mm |
-| DC1 eFuse → J3 | 1.5A | B.Cu 1.0mm | 21A/mm² |
-| DC2–DC4 eFuse → J3 | 1.5A | routed, 0.5mm (Power) / 0.4mm (HV) | |
+| AUX1/AUX2 eFuse → J3 | 5A | B.Cu 1.0mm stub over the OUT pins to two vias, then **F.Cu 1.5mm** to J3 pins 5/6 (the eFuses' signal pins on that side keep B.Cu to themselves) | 48A/mm² |
+| DC1 eFuse → J3 | 1.5A | same pattern, F.Cu 1.0mm | 21A/mm² |
+| DC3/DC4 eFuse → J3 (53.5V) | 1.5A | B.Cu 1.4mm from the OUT pins to the SS110 cathode, a via in that pad, then **In2 1.0mm** to J3 pins 3/4 | 43A/mm² (1oz) |
+| DC2 eFuse → J3 | 1.5A | routed, 0.5mm (Power) | 43A/mm² |
 
 **How the densities compare with IPC-2152:**
 - 2.5mm on 2oz outer carries about 7A at a 20°C rise.
@@ -596,15 +600,63 @@ plus the pours that are added after routing.
   they're never all at full load together.
 - **Before fab, consider 2oz inner layers** (JLC offers them), which halves those densities.
 
+### Schematic fixes found during layout
+
+- **Net-name collision:** the AUX eFuses' ILIM net (`ILIM_AUX1/2`) had the same name as the TPS55288 ILIM
+  net. That put the 41.2k converter ILIM resistor in parallel with the 3.6k eFuse ILIM resistor. The eFuse
+  ILIM nets are now `EILIM_<port>`.
+- **AUX buck leg:** the dual SO-8 FET was replaced with two TDSON-8 singles (§6).
+- **Port eFuse footprint:** changed to the variant without the via array.
+
 ### Routing and DRC
 
-DRC_RESULT_PLACEHOLDER
+**Result: DRC 0 violations, 0 unconnected items.** pcbgen's own report (`drc.rpt`) runs with
+`--severity-error --schematic-parity`.
+
+A full `--severity-all` run additionally lists these warnings:
+- **Silkscreen:** overlap, over-copper and edge items.
+- **13 dangling stubs:**
+  - The two VOUT vias in each TPS55288 centre bar (they only connect on F.Cu; they're there for heat).
+  - Locked-track tips past their last via (the In2 spine end, the +24V_IN B.Cu twin).
+  - Sub-0.01mm leftovers where the router met locked stubs.
+- **Schematic-parity warnings:** the same as CTRL, because pcbgen footprints are not linked to symbol UUIDs.
+
+**How it got there:**
+- The router (Freerouting 1.9, `ROUTE_THREADS = 0`, `ROUTE_ROUNDS = 2`) left 1–40 connections
+  unrouted until the following were in place.
+- **Board-level changes:**
+  - Finer default rules (`DEFAULT_CLASS`).
+  - eFuse columns at a 14.25mm pitch.
+  - The TCA9535 moved to the front, next to the eFuses.
+  - Each eFuse's support parts anchored next to it (`NEAR`).
+- **Locked copper for the paths the router can't make through the 0.6mm HV clearance:**
+  - the 53.5V eFuse fan-outs (IN/P_IN/OUT/UVLO stubs, via in the clamp cathode, In2 runs to J3);
+  - the OVP dividers and HF caps of the 53.5V eFuses, placed on the +53V vias;
+  - the 53.5V feedback divider and JP1.
+- **Locked fan-outs for a few tight pins:**
+  - TPS55288 PGND/AGND/DITH, BOOT1, and both high-side gates;
+  - the UVLO escape of every port eFuse;
+  - the ILIM resistors of DC3/DC4 directly under pin 11.
+- **`ROUTE_PASSES = 140`** gives 0/0 in round 1. 60 and 80 passes each left one connection open.
+  Routing takes about 20 minutes.
+- **`pcbgen_local.py` also connects the power pours solidly** (no thermal spokes), which removed the
+  starved-thermal errors.
+
+**Outputs:**
+- `fab/`: Gerbers + drill (zip), pick-and-place, BOM, STEP.
+- `dc-top.png`, `dc-iso.png`
+- `drc.rpt`
 
 ### Open items
 
-1. **Inner copper weight:** 2oz inner (see above) would halve the In2 densities.
-2. **Stitching vias:** add a STITCH field to In1 GND around the boost and AUX hot loops.
-3. **RPM0026A footprint:** drawn here from TI's drawing 4224618/A; needs a second check before fab.
-4. **SW2 neck:** the 0.45/0.2mm vias in the TPS55288 centre bar (pad 25) carry SW2 at up to about 3A
-   each at full AUX load. Compare with TI's TPS55288EVM layout, which uses more vias in the large pads.
-   Consider filled vias, or a 0.5/0.25mm via.
+1. **Inner copper weight:** with 1oz inner layers, the In2 power runs (5A VAUX, the 6A +24V_P trunk)
+   run at 57–71A/mm². Order **2oz inner** to halve that. Otherwise expect about 20–30°C rise at full
+   AUX load.
+2. **RPM0026A footprint:** drawn here from TI's drawing 4224618/A; needs a second check before fab.
+3. **SW2 neck:** SW2 reaches the TPS55288 centre bar (pad 25) through two 0.45/0.2mm vias plus pin 21.
+   That's up to about 3A per via at full AUX load. Compare with the TI TPS55288EVM layout, and consider
+   filled 0.5/0.25mm vias.
+4. **Stitching vias:** GND stitching around the hot loops is only what the router placed. Add a STITCH
+   field around the boost and AUX loops if the first boards show EMI.
+5. **Placement anchors are pinned to schematic references.** A part-order change in `dc_design.py`
+   needs `dc_layout.py` re-checked: the FIXED/NEAR entries keyed by C/R numbers.
