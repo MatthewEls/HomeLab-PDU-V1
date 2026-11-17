@@ -59,7 +59,7 @@ differs in how many of each block it fits.
    CAN. The firmware sees bank 0 plus N expansion banks, all the same.
 5. **Hardware does the safety-critical jobs, and the MCU only supervises:**
    - **Mains-loss switchover:** BQ25822 ACUV.
-   - **PSU OR-ing and sharing:** LTC4370.
+   - **PSU OR-ing:** 2 × LM5050-1 ideal diodes (the LTC4370 is rated for only 24V abs max, too close to the 24V bus; see `PCB/pwr/DESIGN.md`). No active current sharing in rev 0.1.
    - **Output current limits:** eFuses and LM5069.
    - **Forced off (front button held 10s):** a pushbutton controller on PWR.
 
@@ -88,14 +88,14 @@ differs in how many of each block it fits.
 
 | Code | Board | Used in | Job | Target size (mm) | Build |
 |---|---|---|---|---|---|
-| **PWR** | UPS power board | 19" + 10" | PSU OR-ing + sharing (LTC4370, 2 ch; 10" fits ch A only), BQ25822 charger / automatic backup, LM5069 switched-bus output + INA228, always-on bus tap, pushbutton controller (force-off), NTC ADC for the PSU sensors | **≤ 54 × 130**, fits the 10" electronics column and the 19" middle bay | 4-layer, 2oz outer |
-| **CTRL** | Controller | 19" + 10" | ESP32-S3-WROOM-1, W5500 + RJ45 magjack, RS-485 (front display, smart PDU), CAN (bank bus), I²C mux (one channel per board), fan PWM/tach, NTC inputs, USB service, 3V3/5V bucks off the always-on bus | **38 × 70**, standing on two right-angle brackets behind the rear RJ45 | 4-layer, 1oz |
-| **IO** | USB output board | 19" only | 3 × XPM52C 65W + 1 × 30W PD module + 140W port feed; one eFuse per USB-C port; 5V/12A buck + 5 × USB-A switches with charge detect; I²C expander + ADC for port control and current read-back | 210 × 49 along the rear (as in the CAD) | 4-layer, 2oz |
+| **PWR** | UPS power board | 19" + 10" | PSU OR-ing (2 × LM5050-1; 10" fits ch A only), BQ25822 charger / automatic backup, LM5069 switched-bus output + INA228, always-on bus tap, pushbutton controller (force-off), NTC ADC for the PSU sensors | **54 × 150** (routed), fits the 10" electronics column and the 19" middle bay | 4-layer, 2oz outer |
+| **CTRL** | Controller | 19" + 10" | ESP32-S3-WROOM-1, W5500 + RJ45 magjack, RS-485 (front display, smart PDU), CAN (bank bus), I²C mux (one channel per board), fan PWM/tach, NTC inputs, USB service, 3V3/5V bucks off the always-on bus | **39 × 110** (routed), standing on two right-angle brackets behind the rear RJ45 | 4-layer, 1oz |
+| **IO** | USB output board | 19" only | 3 × XPM52C 65W + 1 × 30W PD module + 140W port feed; one eFuse per USB-C port; 5V/12A buck + 5 × USB-A switches with charge detect; I²C expander + ADC for port control and current read-back | **191 × 49** (routed) along the rear; PD30 daughter board 43.8 × 20 | 4-layer, 2oz |
 | **PD140** | 140W PD 3.1 EPR port | 19" only | 24V → 28V/5A buck-boost + EPR PD controller | ⚠ v1: bought-in Coolgear CG-PD140UM PCBA *if its USB-C sits at a board edge*; else our own design | — |
-| **DC** | DC barrel board | 19" only | 12V (LMR33630), 53.5V (LM5155), 2 × AUX (TPS55288), 6 × TPS1663 eFuses, I²C expander + ADC; jacks are panel-mount and wired | 70 × 74 (as in the CAD) | 4-layer, 2oz |
-| **SPDU** | Smart PDU board v2 | 10" only | His outline and connector positions; 5 × eFuse, ESP32-S3-MINI-1, RS-485 (§0B of the README) | 90 × 130 (his) | 2-layer, 2oz |
-| **FRONT** | Front board | 19" + 10" (one design) | 2 buttons, 6 status LEDs (addressable, one data line), USB-C service port, inlet NTC, RS-485 transceiver + 5V buck for the display board. One display header carries 24V + RS-485 (4.3" board) or 5V + UART (2.8" board) | One strip behind the left-hand buttons, same in both sizes | 2-layer |
-| **BANK** | Bank board | Internal battery of both + every expansion bank | BQ76942 BMS (decided), pack fuse, discharge ideal diode, ≈ 5A charge limiter, ESP32-S3-MINI-1, CAN with auto-termination, chain-ID, its own fans and NTCs | ≈ 88 × 90 (as in the CAD) | 4-layer, 2oz |
+| **DC** | DC barrel board | 19" only | 12V (LMR33630), 53.5V (LM5155), 2 × AUX (TPS55288), 6 × TPS1663 eFuses, I²C expander + ADC; jacks are panel-mount and wired | **70 × 74** (routed) | 4-layer, 2oz outer; **order 2oz inner** (inner power runs) |
+| **SPDU** | Smart PDU board v2 | 10" only | His outline and connector positions; 5 × eFuse, ESP32-S3-MINI-1, RS-485 (§0B of the README) | 90 × 130 (his outline, routed) | **4-layer**, 2oz outer (2 layers didn't route) |
+| **FRONT** | Front board | 19" + 10" (one design) | 2 buttons, 6 status LEDs (addressable, one data line), USB-C service port, inlet NTC, RS-485 transceiver + 5V buck (TPS54360B, 60V) for the display board. One display header carries 24V + RS-485 (4.3" board) or 5V + UART (2.8" board) | **FRONT-L 30 × 81** (4-layer) + **FRONT-U 24 × 20** (2-layer, on an L-bracket), routed, same in both sizes | see sizes |
+| **BANK** | Bank board | Internal battery of both + every expansion bank | BQ76942 BMS (decided), pack fuse, discharge ideal diode, ≈ 5A charge limiter, ESP32-S3-MINI-1, CAN with auto-termination, chain-ID, its own fans and NTCs | **54 × 100** (routed), 4 × M4 terminals (XFCN T44007) in a row | 4-layer, 2oz |
 | — | Waveshare ESP32-S3-Touch-LCD-4.3 | 19" | Front display, bought in; 7–36V input, RS-485 (⚠ the 4.3**B** variant has these on screw terminals; confirm the SKU) | 106.1 × 67.8 | — |
 | — | Waveshare ESP32-S3-Touch-LCD-2.8 | 10" | Front display, bought in; ST7789 240×320, UART on an SH1.0 12-pin header, 5V (⚠ confirm IPS, and V2 dimensions) | ⚠ | — |
 
@@ -116,7 +116,7 @@ flowchart LR
     PA -- "24V 12AWG" --> PWR
     PB -- "24V 12AWG" --> PWR
     subgraph PWR [PWR board]
-      OR[LTC4370<br/>OR + share] --> BUS((24V bus))
+      OR[2 × LM5050<br/>OR-ing] --> BUS((24V bus))
       BUS <--> CHG[BQ25822<br/>charge / backup]
       BUS --> HS[LM5069 + INA228<br/>switched bus]
       BUS --> AON[always-on tap]
@@ -185,10 +185,10 @@ is within 1V of the pack. Settle this in the PWR/BANK schematics.
 | H3a/b | PSU A/B CN100 | PWR | DC-OK, GND (remote sense not used) | ⚠ Mean Well CN100 mating housing per the HRP datasheet → JST-GH 2 |
 | H4 | PWR BUS_SW | IO | Switched 24V | Ring M4, 12 AWG |
 | H5 | PWR always-on | DC | 24V ≈ 5A | Micro-Fit 2 × 2 |
-| H6 | PWR | CTRL | 24V_AON × 2, GND × 3, SDA, SCL, charger INT, PSU_A_OK, PSU_B_OK, OUT_EN, OUT_PG, FORCE_OFF, ON_BATTERY | JST-GH 15 |
-| H7 | CTRL | IO | 24V_AON, GND × 2, SDA, SCL, INT, nRESET, spare | JST-GH 8 |
-| H8 | CTRL | DC | 24V_AON, GND × 2, SDA, SCL, INT, nRESET, spare | JST-GH 8 |
-| H9 | CTRL | FRONT | 24V_AON × 2, GND × 3, RS-485 A/B, USB D+/D− (service), BTN_SYS, BTN_BAT, LED_DATA, NTC_INLET | JST-GH 15 (D+/D− twisted, GND beside them) |
+| H6 | PWR | CTRL | 1–2 24V_AON, 3–5 GND, 6 SDA, 7 SCL, 8 PWR_INT, 9 FORCE_OFF, 10 ON_BATTERY, 11 BTN_SYS, 12 GND (PSU OK / enable / PG go over I²C to PWR's expander) | JST-GH 12 |
+| H7 | CTRL | IO | 1 24V_AON, 2–3 GND, 4 SDA, 5 SCL, 6 INT, 7 nRESET, 8 GND | JST-GH 8 |
+| H8 | CTRL | DC | 1 24V_AON, 2–3 GND, 4 SDA, 5 SCL, 6 INT, 7 nRESET, 8 GND | JST-GH 8 |
+| H9 | CTRL | FRONT | 1 24V_FRONT, 2 GND, 3 USB D+, 4 USB D−, 5 GND, 6 RS-485 A, 7 RS-485 B, 8 GND, 9 BTN_SYS, 10 BTN_BAT, 11 LED_DATA, 12 NTC_INLET | JST-GH 12 (D+/D− twisted, GND beside them) |
 | H10 | FRONT | Waveshare 4.3" | 24V, GND, RS-485 A/B | ⚠ terminal/header type on the purchased SKU |
 | H11 | IO | PD140 | 24V ≈ 6.5A (eFused on IO), GND | Micro-Fit 2 × 2 |
 | H12 | DC | 6 barrel jacks | 6 × (+, −) | Micro-Fit 2 × 6 → solder on the jacks |
@@ -196,7 +196,7 @@ is within 1V of the pack. Settle this in the PWR/BANK schematics.
 | H14 | BAT BUS node | XT90 BAT OUT (rear) | Battery to the expansion banks | Ring M4 → XT90 solder cups, 10 AWG |
 | H15 | Pack | BANK | Pack + (via the 40A fuse), pack −, 6S cell taps | Ring M4 10 AWG; JST-XH 7 |
 | H16 | BANK | BAT BUS node | Bank output (discharge diode + charge limiter) | Ring M4 10 AWG |
-| H17 | CTRL | BANK (CAN in) | CAN H/L, GND, CHAIN_ID, WAKE | JST-GH 6 |
+| H17 | CTRL | BANK (CAN in) | 1 CANH, 2 CANL, 3 GND, 4 CHAIN_ID, 5 WAKE, 6 GND | JST-GH 6 |
 | H18 | BANK (CAN out) | GX12-7 BUS OUT (rear) | CAN H/L, GND, CHAIN_ID, WAKE, 2 spare | JST-GH 6 → GX12 solder cups |
 | H19 | CTRL | 2 top fans (±90) | PWM, tach, 12V | 4-pin fan |
 | H20 | BANK | 4 bottom fans | PWM, tach, 12V | 4-pin fan × 4 (BANK makes 12V from the pack, as every bank does) |
@@ -214,8 +214,8 @@ voltage rail crosses a harness.
 | H2b, H3b | not fitted (one PSU) |
 | H4 | PWR BUS_SW → **his J1** on SPDU, 14 AWG |
 | H5, H7, H8, H11, H12 | not fitted (no DC/IO/PD140) |
-| H7' | CTRL → SPDU: RS-485 A/B, GND on **his-position JST-PH 4 CTRL header** (SPDU powers its logic from its own 24V input) |
-| H9 | CTRL → FRONT: the same 15-pin harness |
+| H7' | CTRL → SPDU: RS-485 A/B, GND on a **JST-GH 4** at his CTRL-header position (1 A, 2 B, 3–4 GND) (SPDU powers its logic from its own 24V input) |
+| H9 | CTRL → FRONT: the same 12-pin harness |
 | H10 | FRONT → Waveshare 2.8": 5V, GND, UART TX/RX (FRONT's RS-485 transceiver bridges it) on its SH1.0 12-pin |
 | H13–H16 | 12 AWG, 6S2P bank; **40A breaker** under BAT OUT at x 63 (decided) |
 | H19 | CTRL → 1 top chassis fan (the other top grille is the PSU's own fan) |
@@ -293,7 +293,7 @@ gives up three more GPIO, and the budget still fits.
 - The 10" "CTRL" GX12 on the rear goes away: in the 2U everything between the PDU and the UPS is
   internal.
 
-**Next:**
+**Next (as planned 2026-11-16; done 2026-11-17: all 9 boards have schematics (ERC 0) and routed 4-layer layouts (DRC 0/0) in `PCB/`):**
 1. Put these board outlines and their standoff positions into the 2U CAD, then regenerate the
    shelf/tray holes (`sheetmetal_case.py`).
 2. PWR schematic: BQ25822 design procedure, LTC4370, LM5069, pre-charge, force-off. Then simulate
